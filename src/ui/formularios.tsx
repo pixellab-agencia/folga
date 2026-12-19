@@ -223,13 +223,13 @@ export function FormRegular({ fechar, editar }: { fechar: () => void; editar?: R
   const [orc, setOrc] = useState(editar?.orcamento ?? false), [ini, setIni] = useState(editar?.dataInicio ?? `${mesCorrente(doc, hoje())}-01`), [fim, setFim] = useState(editar?.dataFim ?? '')
   const [tentou, setTentou] = useState(false)
   const v = valorPositivo(valor), dd = lerDia(d), fimMau = !!fim && fim < ini
-  return <Formulario texto={editar ? 'Guardar alterações' : 'Criar despesa regular'} enviar={() => {
+  return <Formulario texto={editar ? 'Guardar alterações' : 'Criar pagamento'} enviar={() => {
     setTentou(true)
     if (!nome.trim() || v === null || dd === undefined || !ini || fimMau) return
     gravar('regulares', { ...editar, id: editar?.id ?? novoId(), nome: nome.trim(), valor: v, frequencia: freq, diaDoMes: dd, categoria: cat, ativo, orcamento: orc || undefined, dataInicio: ini, dataFim: fim || undefined })
-    ui.avisar(editar ? 'Despesa regular guardada' : 'Despesa regular criada'); fechar()
+    ui.avisar(editar ? 'Pagamento guardado' : 'Pagamento criado'); fechar()
   }} extra={editar && <BotaoApagar nome={editar.nome} texto={AVISO_APAGAR_REGULAR} aoConfirmar={() => { apagar('regulares', editar.id); fechar() }} />}>
-    <CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoFocus={!editar} erro={tentou && !nome.trim() ? 'Dá um nome à despesa.' : null} />
+    <CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoFocus={!editar} erro={tentou && !nome.trim() ? 'Dá um nome ao pagamento.' : null} />
     <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} erro={tentou && v === null ? ERRO_VALOR : null} />
     <Escolha rotulo="Categoria" valor={cat} mudar={setCat} opcoes={CATS} />
     <Caixa rotulo="É um limite para o mês, não um pagamento único" valor={orc} mudar={setOrc} />
@@ -239,8 +239,15 @@ export function FormRegular({ fechar, editar }: { fechar: () => void; editar?: R
       <CampoTexto rotulo="Começa em" tipo="date" valor={ini} mudar={setIni} erro={tentou && !ini ? 'Escolhe a data.' : null} ajuda={freq !== 'mensal' && ini ? `Paga-se em ${nomeMes(mesDe(ini), false)} e depois de ${freq === 'anual' ? 12 : 3} em ${freq === 'anual' ? 12 : 3} meses.` : null} />
       <CampoTexto rotulo="Acaba em (opcional)" tipo="date" valor={fim} mudar={setFim} erro={tentou && fimMau ? 'Escolhe uma data depois do início.' : null} />
     </div>
-    <Caixa rotulo="Ativa" valor={ativo} mudar={setAtivo} />
+    <Caixa rotulo="Ativo" valor={ativo} mudar={setAtivo} />
   </Formulario>
+}
+
+export const AVISO_APAGAR_DIVIDA = 'A dívida e a sua prestação deixam de aparecer. O dinheiro já pago continua descontado das carteiras.'
+export async function apagarDivida(id: string) {
+  const reg = vivos(lerDoc()!.regulares).find((r) => r.dividaId === id)
+  await apagar('dividas', id)
+  if (reg) await apagar('regulares', reg.id)
 }
 
 export function FormDivida({ fechar, editar }: { fechar: () => void; editar?: Divida }) {
@@ -262,12 +269,7 @@ export function FormDivida({ fechar, editar }: { fechar: () => void; editar?: Di
     const reg = vivos(doc.regulares).find((r) => r.dividaId === id)
     await gravar('regulares', { frequencia: 'mensal', dataInicio: `${mesCorrente(doc, hoje())}-01`, ...reg, id: reg?.id ?? novoId(), nome: nome.trim(), valor: vp!, diaDoMes: dd, categoria: 'dividas', ativo: true, dividaId: id })
     ui.avisar('Dívida guardada'); fechar()
-  }} extra={editar && <BotaoApagar nome={editar.nome} texto="A dívida e a sua prestação deixam de aparecer. O dinheiro já pago continua descontado das carteiras." aoConfirmar={async () => {
-    const reg = vivos(doc.regulares).find((r) => r.dividaId === editar.id)
-    await apagar('dividas', editar.id)
-    if (reg) await apagar('regulares', reg.id)
-    fechar()
-  }} />}>
+  }} extra={editar && <BotaoApagar nome={editar.nome} texto={AVISO_APAGAR_DIVIDA} aoConfirmar={() => { void apagarDivida(editar.id); fechar() }} />}>
     <CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoFocus={!editar} erro={tentou && !nome.trim() ? 'Dá um nome à dívida.' : null} />
     <div className="grid grid-cols-2 gap-3">
       <CampoEuros rotulo="Saldo em dívida" valor={saldo} mudar={setSaldo} erro={mau(vs)} ajuda={editar && vs !== null && arred(vs - saldoHoje) !== 0 ? 'Fica no histórico como acerto.' : null} />
