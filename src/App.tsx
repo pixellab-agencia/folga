@@ -15,7 +15,7 @@ import { Cenarios, Relatorio } from './ecras/Analise'
 import Definicoes from './ecras/Definicoes'
 
 const MENU: [string, string, LucideIcon][] = [
-  ['inicio', 'Início', House], ['entradas', 'Entradas', ArrowDownLeft], ['despesas', 'Despesas', ReceiptText], ['pagamentos', 'Pagamentos regulares', CalendarClock],
+  ['inicio', 'Início', House], ['entradas', 'Entradas', ArrowDownLeft], ['despesas', 'Despesas', ReceiptText], ['pagamentos', 'Despesas regulares', CalendarClock],
   ['dividas', 'Dívidas', Landmark], ['relatorio', 'Relatório mensal', FileText], ['cenarios', 'Cenários', ChartLine], ['definicoes', 'Definições', Settings],
 ]
 

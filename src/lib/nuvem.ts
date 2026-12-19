@@ -18,21 +18,12 @@ let sessao: Session | null = null
 const traduzir = (m: string) =>
   /invalid login/i.test(m) ? 'Email ou palavra-passe errados.'
   : /not confirmed/i.test(m) ? 'Falta confirmar o email. Abre a mensagem que recebeste e carrega no link.'
-  : /signups? not allowed|disabled/i.test(m) ? 'Não é possível criar contas novas nesta app.'
-  : /already registered/i.test(m) ? 'Já existe uma conta com este email. Entra com a palavra-passe.'
-  : /password/i.test(m) ? 'A palavra-passe é demasiado fraca. Usa pelo menos 8 caracteres.'
   : /fetch|network/i.test(m) ? 'Sem ligação à internet. Tenta outra vez quando tiveres rede.'
   : `Não foi possível concluir: ${m}`
 
 export async function entrar(email: string, senha: string) {
   const { error } = await cliente!.auth.signInWithPassword({ email, password: senha })
   if (error) throw new Error(traduzir(error.message))
-}
-/** Devolve true se já ficou com sessão, false se falta confirmar o email. */
-export async function criarConta(email: string, senha: string) {
-  const { data, error } = await cliente!.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.href.split('#')[0] } })
-  if (error) throw new Error(traduzir(error.message))
-  return !!data.session
 }
 export const sair = async () => { await cliente?.auth.signOut({ scope: 'local' }); mudar({ estado: 'desligada', email: null }) }
 

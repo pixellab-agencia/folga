@@ -212,6 +212,9 @@ export function DetalheComissao({ c, fechar }: { c: Comissao; fechar: () => void
 const lerDia = (t: string) => { const n = Number(t); return t.trim() === '' ? null : Number.isInteger(n) && n >= 1 && n <= 31 ? n : undefined }
 const ERRO_DIA = 'Escreve um dia entre 1 e 31, ou deixa vazio.'
 
+export const FREQUENCIAS: [Frequencia, string][] = [['mensal', 'Mensal'], ['trimestral', 'Trimestral'], ['anual', 'Anual']]
+export const AVISO_APAGAR_REGULAR = 'Deixa de contar em todos os meses. Se só acabou agora, edita e escolhe a data em que acaba. As despesas já registadas mantêm-se.'
+
 export function FormRegular({ fechar, editar }: { fechar: () => void; editar?: Regular }) {
   const ui = useUi(), doc = useDoc()
   const [nome, setNome] = useState(editar?.nome ?? ''), [valor, setValor] = useState(editar ? paraCampo(editar.valor) : '')
@@ -219,24 +222,24 @@ export function FormRegular({ fechar, editar }: { fechar: () => void; editar?: R
   const [cat, setCat] = useState<Categoria>(editar?.categoria ?? 'servicos'), [ativo, setAtivo] = useState(editar?.ativo ?? true)
   const [orc, setOrc] = useState(editar?.orcamento ?? false), [ini, setIni] = useState(editar?.dataInicio ?? `${mesCorrente(doc, hoje())}-01`), [fim, setFim] = useState(editar?.dataFim ?? '')
   const [tentou, setTentou] = useState(false)
-  const v = valorPositivo(valor), dd = lerDia(d)
-  return <Formulario texto={editar ? 'Guardar pagamento' : 'Criar pagamento'} enviar={() => {
+  const v = valorPositivo(valor), dd = lerDia(d), fimMau = !!fim && fim < ini
+  return <Formulario texto={editar ? 'Guardar alterações' : 'Criar despesa regular'} enviar={() => {
     setTentou(true)
-    if (!nome.trim() || v === null || dd === undefined || !ini) return
+    if (!nome.trim() || v === null || dd === undefined || !ini || fimMau) return
     gravar('regulares', { ...editar, id: editar?.id ?? novoId(), nome: nome.trim(), valor: v, frequencia: freq, diaDoMes: dd, categoria: cat, ativo, orcamento: orc || undefined, dataInicio: ini, dataFim: fim || undefined })
-    ui.avisar('Pagamento guardado'); fechar()
-  }} extra={editar && <BotaoApagar nome={editar.nome} texto="Deixa de aparecer em todos os meses. As despesas já registadas mantêm-se." aoConfirmar={() => { apagar('regulares', editar.id); fechar() }} />}>
-    <CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoFocus={!editar} erro={tentou && !nome.trim() ? 'Dá um nome ao pagamento.' : null} />
+    ui.avisar(editar ? 'Despesa regular guardada' : 'Despesa regular criada'); fechar()
+  }} extra={editar && <BotaoApagar nome={editar.nome} texto={AVISO_APAGAR_REGULAR} aoConfirmar={() => { apagar('regulares', editar.id); fechar() }} />}>
+    <CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoFocus={!editar} erro={tentou && !nome.trim() ? 'Dá um nome à despesa.' : null} />
     <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} erro={tentou && v === null ? ERRO_VALOR : null} />
     <Escolha rotulo="Categoria" valor={cat} mudar={setCat} opcoes={CATS} />
     <Caixa rotulo="É um limite para o mês, não um pagamento único" valor={orc} mudar={setOrc} />
     <div className="grid grid-cols-2 gap-3">
-      <Escolha rotulo="Frequência" valor={freq} mudar={setFreq} opcoes={[['mensal', 'Mensal'], ['trimestral', 'Trimestral'], ['anual', 'Anual']]} />
+      <Escolha rotulo="Frequência" valor={freq} mudar={setFreq} opcoes={FREQUENCIAS} />
       <CampoTexto rotulo="Dia do mês" valor={d} mudar={setD} placeholder="Por definir" erro={tentou && dd === undefined ? ERRO_DIA : null} />
-      <CampoTexto rotulo="Começa em" tipo="date" valor={ini} mudar={setIni} erro={tentou && !ini ? 'Escolhe a data.' : null} />
-      <CampoTexto rotulo="Acaba em (opcional)" tipo="date" valor={fim} mudar={setFim} />
+      <CampoTexto rotulo="Começa em" tipo="date" valor={ini} mudar={setIni} erro={tentou && !ini ? 'Escolhe a data.' : null} ajuda={freq !== 'mensal' && ini ? `Paga-se em ${nomeMes(mesDe(ini), false)} e depois de ${freq === 'anual' ? 12 : 3} em ${freq === 'anual' ? 12 : 3} meses.` : null} />
+      <CampoTexto rotulo="Acaba em (opcional)" tipo="date" valor={fim} mudar={setFim} erro={tentou && fimMau ? 'Escolhe uma data depois do início.' : null} />
     </div>
-    <Caixa rotulo="Ativo" valor={ativo} mudar={setAtivo} />
+    <Caixa rotulo="Ativa" valor={ativo} mudar={setAtivo} />
   </Formulario>
 }
 

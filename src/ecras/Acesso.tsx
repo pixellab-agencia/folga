@@ -3,30 +3,28 @@ import { Delete } from 'lucide-react'
 import { definirDoc, lerDoc, limparAparelho } from '../lib/armazem'
 import { hoje, mesDe } from '../lib/formato'
 import { substituirPor, validarCopia } from '../lib/fusao'
-import { criarConta, entrar, nuvemConfigurada, useNuvem } from '../lib/nuvem'
+import { entrar, nuvemConfigurada, useNuvem } from '../lib/nuvem'
 import { documentoVazio } from '../lib/padroes'
 import { definirPin, esperaPin, verificarPin } from '../lib/pin'
-import { Aviso, Botao, CampoTexto, Formulario, Segmentos, useUi } from '../ui/base'
+import { Aviso, Botao, CampoTexto, Formulario, useUi } from '../ui/base'
 
 const Moldura = ({ children }: { children: ReactNode }) => <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">{children}</main>
 export const Marca = ({ className = 'size-12' }: { className?: string }) => <img src={`${import.meta.env.BASE_URL}icone.svg`} alt="" className={className} />
 
 export function Conta({ aoEntrar }: { aoEntrar?: () => void }) {
-  const [modo, setModo] = useState<'entrar' | 'criar'>('entrar'), [email, setEmail] = useState(''), [senha, setSenha] = useState('')
-  const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false), [confirmar, setConfirmar] = useState(false)
-  if (confirmar) return <p>Enviámos uma mensagem para {email}. Abre-a, carrega no link para confirmar e volta aqui para entrar. <Botao tom="texto" onClick={() => { setConfirmar(false); setModo('entrar') }}>Já confirmei</Botao></p>
+  const [email, setEmail] = useState(''), [senha, setSenha] = useState('')
+  const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false)
   return <div className="space-y-4">
-    <Segmentos rotulo="Conta" valor={modo} mudar={(m) => { setModo(m); setErro(null) }} opcoes={[['entrar', 'Já tenho conta'], ['criar', 'Criar conta']]} />
-    <Formulario texto={espera ? 'Aguarda…' : modo === 'entrar' ? 'Entrar' : 'Criar conta'} enviar={async () => {
+    <Formulario texto={espera ? 'Aguarda…' : 'Entrar'} enviar={async () => {
       if (espera) return
       if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreve um email válido.')
       if (senha.length < 8) return setErro('A palavra-passe tem pelo menos 8 caracteres.')
       setErro(null); setEspera(true)
-      try { if (modo === 'entrar') { await entrar(email, senha); aoEntrar?.() } else if (await criarConta(email, senha)) aoEntrar?.(); else setConfirmar(true) }
+      try { await entrar(email, senha); aoEntrar?.() }
       catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
     }}>
       <CampoTexto rotulo="Email" tipo="email" valor={email} mudar={setEmail} autoComplete="email" />
-      <CampoTexto rotulo="Palavra-passe" tipo="password" valor={senha} mudar={setSenha} autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'} erro={erro} />
+      <CampoTexto rotulo="Palavra-passe" tipo="password" valor={senha} mudar={setSenha} autoComplete="current-password" erro={erro} />
     </Formulario>
   </div>
 }
