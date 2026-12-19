@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dividir, projetar, repartir, somaDivisao, validarPercentagens } from '../src/lib/calculo'
-import { disponiveisParaAmortizar, dividaTotal, pagamentosDoMes, projetarDeHoje, resumoMes, saldoDivida, saldosCarteiras } from '../src/lib/estado'
+import { disponiveisParaAmortizar, dividaTotal, mediaMensal, pagamentosDoMes, projetarDeHoje, resumoMes, saldoDivida, saldosCarteiras } from '../src/lib/estado'
 import { arred, eur, lerValor, somaMeses } from '../src/lib/formato'
 import { fundirDocumentos, substituirPor, validarCopia } from '../src/lib/fusao'
 import { documentoVazio, REGRAS_PADRAO as R } from '../src/lib/padroes'
@@ -105,6 +105,8 @@ describe('sincronização e cópias', () => {
 })
 
 describe('pagamentos regulares', () => {
+  const r = (frequencia: 'mensal' | 'trimestral' | 'anual', valor: number) => ({ ...exemplo().regulares[2], frequencia, valor })
+  it('média por mês', () => expect(mediaMensal([r('mensal', 10), r('trimestral', 30), r('anual', 120)])).toBe(30))
   it('apagar deixa de contar no mês e não apaga o que já foi pago', () => {
     const d = exemplo()
     d.despesas = [{ id: 'x', upd: 1, data: '2030-01-31', valor: 500, categoria: 'renda', descricao: 'Casa', carteiraOrigem: 'principal', regularId: 'rc', mesRegular: '2030-01' }]

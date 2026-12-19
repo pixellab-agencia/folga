@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 import { apagar, gravar, novoId, useDoc } from '../lib/armazem'
-import { aplicaNoMes, CATEGORIAS, gastoDoTeto, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, vivos, type PagamentoMes } from '../lib/estado'
+import { CATEGORIAS, gastoDoTeto, mediaMensal, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, saldoDivida, vivos, type PagamentoMes } from '../lib/estado'
 import { arred, dataPT, eur, hoje, mesDe, nomeMes } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Categoria, Regular } from '../lib/tipos'
@@ -67,27 +67,42 @@ export function Despesas() {
 }
 
 /** A categoria só se repete quando o nome não a diz já. */
-const categoriaSeDifere = (r: Regular) => (CATEGORIAS[r.categoria] === r.nome ? null : CATEGORIAS[r.categoria])
+const categoriaSeDifere = (r: Regular) => (CATEGORIAS[r.categoria] === r.nome || r.dividaId ? null : CATEGORIAS[r.categoria])
 const notaRegular = (r: Regular) => [
   r.orcamento ? 'Limite do mês' : FREQUENCIAS.find(([k]) => k === r.frequencia)![1], !r.orcamento && (r.diaDoMes ? `dia ${r.diaDoMes}` : 'dia por definir'), categoriaSeDifere(r),
-  r.dataFim && (r.dataFim < hoje() ? `acabou em ${dataPT(r.dataFim)}` : `acaba em ${dataPT(r.dataFim)}`), !r.ativo && 'inativo',
+  !r.ativo && 'inativo', r.dataFim && (r.dataFim < hoje() ? `acabou em ${dataPT(r.dataFim)}` : `acaba em ${dataPT(r.dataFim)}`),
 ].filter(Boolean).join(', ')
+
+/** Todos os pagamentos regulares, sem depender do mês. */
+function GerirRegulares({ novo, editar }: { novo: () => void; editar: (r: Regular) => void }) {
+  const doc = useDoc(), ui = useUi()
+  const todos = vivos(doc.regulares), acabou = (r: Regular) => !r.ativo || (!!r.dataFim && r.dataFim < hoje())
+  const proprios = todos.filter((r) => !r.dividaId), ativos = proprios.filter((r) => !acabou(r)), parados = proprios.filter(acabou)
+  const prestacoes = todos.filter((r) => { const d = doc.dividas.find((x) => x.id === r.dividaId); return d && !d.apagado && d.ativa && saldoDivida(doc, d) > 0 })
+  const remover = async (r: Regular) => {
+    if (await ui.confirmar({ titulo: `Apagar ${r.nome}?`, texto: r.dividaId ? AVISO_APAGAR_DIVIDA : AVISO_APAGAR_REGULAR, botao: 'Apagar', perigo: true })) { await (r.dividaId ? apagarDivida(r.dividaId) : apagar('regulares', r.id)); ui.avisar('Apagado') }
+  }
+  const lista = (l: Regular[]) => <ul className="divide-y divide-linha">{l.map((r) => <li key={r.id} className="flex items-center gap-1 py-2">
+    <div className="min-w-0 flex-1"><p>{r.nome}</p><p className="text-sm text-tinta2">{notaRegular(r)}</p></div>
+    <strong className="pl-2 font-semibold whitespace-nowrap">{eur(r.valor)}</strong>
+    <BotaoIcone rotulo={`Editar ${r.nome}`} onClick={() => editar(r)}><Pencil className="size-5" /></BotaoIcone>
+    <BotaoIcone rotulo={`Apagar ${r.nome}`} className="-mr-2 -ml-1" onClick={() => void remover(r)}><Trash2 className="size-5" /></BotaoIcone>
+  </li>)}</ul>
+  return <>
+    <Seccao titulo={ativos.length ? `Em média, ${eur(mediaMensal(ativos))} por mês` : 'Contas e limites'}>
+      {ativos.length ? lista(ativos) : <Vazio acao={<Botao tom="secundario" onClick={novo}>Novo pagamento</Botao>}>Junta aqui o que pagas sempre: renda, luz, telemóvel, seguros.</Vazio>}
+    </Seccao>
+    {prestacoes.length > 0 && <Seccao titulo={`Prestações das dívidas, ${eur(mediaMensal(prestacoes))} por mês`}>{lista(prestacoes)}</Seccao>}
+    {parados.length > 0 && <Seccao titulo="Inativos ou terminados">{lista(parados)}</Seccao>}
+  </>
+}
 
 export function Pagamentos() {
   const doc = useDoc(), ui = useUi()
-  const [mes, setMes] = useState(mesCorrente(doc, hoje()))
+  const [mes, setMes] = useState(mesCorrente(doc, hoje())), [vista, setVista] = useState<'mes' | 'todos'>('mes')
   const pag = pagamentosDoMes(doc, mes), unicos = pag.filter((p) => !p.regular.orcamento), tetos = pag.filter((p) => p.regular.orcamento)
-  const parados = vivos(doc.regulares).filter((r) => !r.dividaId && !aplicaNoMes(r, mes))
   const novo = () => ui.abrir('Novo pagamento', (f) => <FormRegular fechar={f} />)
   const editar = (r: Regular) => { const d = doc.dividas.find((x) => x.id === r.dividaId); ui.abrir(d ? 'Editar dívida' : 'Editar pagamento', (f) => (d ? <FormDivida editar={d} fechar={f} /> : <FormRegular editar={r} fechar={f} />)) }
-  const remover = async (r: Regular) => {
-    if (!(await ui.confirmar({ titulo: `Apagar ${r.nome}?`, texto: r.dividaId ? AVISO_APAGAR_DIVIDA : AVISO_APAGAR_REGULAR, botao: 'Apagar', perigo: true }))) return
-    await (r.dividaId ? apagarDivida(r.dividaId) : apagar('regulares', r.id)); ui.avisar('Apagado')
-  }
-  const acoes = (r: Regular) => <span className="-mr-2 flex shrink-0">
-    <BotaoIcone rotulo={`Editar ${r.nome}`} onClick={() => editar(r)}><Pencil className="size-5" /></BotaoIcone>
-    <BotaoIcone rotulo={`Apagar ${r.nome}`} onClick={() => void remover(r)}><Trash2 className="size-5" /></BotaoIcone>
-  </span>
   const alternar = async (p: PagamentoMes) => {
     const r = p.regular
     if (p.pago) {
@@ -98,20 +113,19 @@ export function Pagamentos() {
     ui.avisar(`${r.nome} pago`)
   }
   return <Pagina titulo="Pagamentos regulares" acao={<BotaoNovo onClick={novo}>Novo pagamento</BotaoNovo>}>
-    <SeletorMes mes={mes} mudar={setMes} />
+    <div className="flex flex-wrap items-center gap-3"><Segmentos rotulo="Vista" valor={vista} mudar={setVista} opcoes={[['mes', 'Pagar no mês'], ['todos', 'Gerir todos']]} />{vista === 'mes' && <SeletorMes mes={mes} mudar={setMes} />}</div>
+    {vista === 'todos' ? <GerirRegulares novo={novo} editar={editar} /> : <>
     <Seccao titulo="Para pagar">
       {unicos.length ? <ul className="divide-y divide-linha">{unicos.map((p) => <li key={p.regular.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-        <div className="min-w-0 flex-1 basis-[calc(100%-7rem)] sm:basis-0"><span className="block">{p.regular.nome}</span>
-          <span className="block text-sm text-tinta2">{[p.pago ? `Pago em ${dataPT(p.pago.data)}` : p.data ? `Vence a ${dataPT(p.data)}` : 'Dia por definir', categoriaSeDifere(p.regular)].filter(Boolean).join(', ')}</span></div>
-        <span className="sm:order-last">{acoes(p.regular)}</span>
+        <button type="button" onClick={() => editar(p.regular)} className="min-w-0 basis-full rounded-lg text-left hover:underline sm:flex-1 sm:basis-0"><span className="block">{p.regular.nome}</span>
+          <span className="block text-sm text-tinta2">{[p.pago ? `Pago em ${dataPT(p.pago.data)}` : p.data ? `Vence a ${dataPT(p.data)}` : 'Dia por definir', p.regular.dividaId ? 'prestação' : categoriaSeDifere(p.regular)].filter(Boolean).join(', ')}</span></button>
         <strong className="flex-1 font-semibold sm:flex-none">{eur(p.valor)}</strong>
         {p.pago ? <Botao tom="secundario" onClick={() => alternar(p)}><Undo2 className="size-4" />Pago</Botao> : <Botao onClick={() => alternar(p)}><Check className="size-4" />Marcar pago</Botao>}
       </li>)}</ul> : <Vazio acao={<Botao tom="secundario" onClick={novo}>Novo pagamento</Botao>}>Não há pagamentos em {nomeMes(mes)}.</Vazio>}
     </Seccao>
-    {tetos.length > 0 && <Seccao titulo="Limites do mês"><ul className="space-y-3">{tetos.map((p) => { const g = gastoDoTeto(doc, p.regular, mes); return <li key={p.regular.id}>
-      <div className="flex items-center gap-3"><div className="min-w-0 flex-1 justify-between gap-3 sm:flex"><span className="block">{p.regular.nome}</span><span className="block whitespace-nowrap">{eur(g)} <span className="text-tinta2">de {eur(p.valor)}</span></span></div>{acoes(p.regular)}</div>
+    {tetos.length > 0 && <Seccao titulo="Limites do mês"><ul className="space-y-4">{tetos.map((p) => { const g = gastoDoTeto(doc, p.regular, mes); return <li key={p.regular.id}>
+      <button type="button" onClick={() => editar(p.regular)} className="mb-1.5 flex w-full justify-between gap-3 rounded-lg text-left hover:underline"><span>{p.regular.nome}</span><span className="whitespace-nowrap">{eur(g)} <span className="text-tinta2">de {eur(p.valor)}</span></span></button>
       <Barra valor={g} max={p.valor} cor={g > p.valor + 0.005 ? 'var(--sai)' : undefined} rotulo={p.regular.nome} /></li> })}</ul></Seccao>}
-    {parados.length > 0 && <Seccao titulo="Fora deste mês"><ul className="divide-y divide-linha">{parados.map((r) => <li key={r.id} className="flex items-center gap-3 py-2">
-      <div className="min-w-0 flex-1"><p>{r.nome}</p><p className="text-sm text-tinta2">{notaRegular(r)}</p></div><span className="whitespace-nowrap">{eur(r.valor)}</span>{acoes(r)}</li>)}</ul></Seccao>}
+    </>}
   </Pagina>
 }

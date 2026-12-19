@@ -70,6 +70,8 @@ export function aplicaNoMes(r: Regular, mes: string): boolean {
   const n = difMeses(mesDe(r.dataInicio), mes)
   return r.frequencia === 'mensal' || n % (r.frequencia === 'trimestral' ? 3 : 12) === 0
 }
+/** Peso médio por mês: um pagamento anual conta um doze avos. */
+export const mediaMensal = (l: Regular[]) => soma(l, (r) => r.valor / { mensal: 1, trimestral: 3, anual: 12 }[r.frequencia])
 export interface PagamentoMes { regular: Regular; valor: number; data: string | null; pago?: { despesaId: string; data: string } }
 /** Pagamentos previstos do mês. As prestações seguem o saldo da dívida e desaparecem quando ela acaba. */
 export function pagamentosDoMes(doc: Documento, mes: string): PagamentoMes[] {
