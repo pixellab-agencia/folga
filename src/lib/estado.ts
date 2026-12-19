@@ -1,0 +1,176 @@
+/** Tudo o que a app mostra é derivado dos registos. Nenhum saldo é guardado, por isso apagar um registo desfaz o seu efeito. */
+import { calcularFase, calcularFolga, cartaoMensal, ordenadoLiquido, prestacaoDe, projetar, somaDivisao, type DividaCalc } from './calculo'
+import { arred, diaDoMes, difMeses, mesDe, somaMeses } from './formato'
+import type { Categoria, Destino, Divida, Documento, Regular, TipoCarteira } from './tipos'
+
+export const vivos = <T extends { apagado?: boolean }>(l: T[]) => l.filter((x) => !x.apagado)
+const soma = <T,>(l: T[], f: (x: T) => number) => arred(l.reduce((s, x) => s + f(x), 0))
+
+export const CARTEIRA_DO_DESTINO: Record<Exclude<Destino, 'amortizar'>, TipoCarteira> = {
+  poupanca: 'fundo_emergencia', investir: 'investimento', lazer: 'lazer', margem: 'reserva_irs',
+}
+
+// ---------- Dívidas ----------
+export interface LinhaHistorico { id: string; data: string; tipo: string; valor: number; origem: 'despesa' | 'comissao' | 'folga' | 'manual' }
+export function historicoDivida(doc: Documento, id: string): LinhaHistorico[] {
+  const l: LinhaHistorico[] = []
+  for (const d of vivos(doc.despesas)) if (d.dividaId === id) l.push({ id: d.id, data: d.data, tipo: 'Prestação normal', valor: d.valor, origem: 'despesa' })
+  for (const c of vivos(doc.comissoes)) for (const a of c.aplicacoes) if (a.dividaId === id) l.push({ id: c.id, data: c.data, tipo: 'Amortização extra (comissão)', valor: a.valor, origem: 'comissao' })
+  for (const f of vivos(doc.fechos)) for (const a of f.aplicacoes) if (a.dividaId === id) l.push({ id: f.id, data: f.data, tipo: 'Amortização extra (folga)', valor: a.valor, origem: 'folga' })
+  for (const m of vivos(doc.movimentosDivida)) if (m.dividaId === id)
+    l.push({ id: m.id, data: m.data, valor: m.valor, origem: 'manual', tipo: { extra: 'Amortização extra', atraso: 'Atraso regularizado', acerto: 'Acerto de saldo' }[m.tipo] })
+  return l.sort((a, b) => b.data.localeCompare(a.data))
+}
+export const dividasAtivas = (doc: Documento) => vivos(doc.dividas).filter((d) => d.ativa).sort((a, b) => a.prioridadeAmortizacao - b.prioridadeAmortizacao)
+
+export function saldoDivida(doc: Documento, d: Divida, ateMes?: string): number {
+  return Math.max(0, arred(d.saldoInicial - soma(historicoDivida(doc, d.id).filter((h) => !ateMes || mesDe(h.data) <= ateMes), (h) => h.valor)))
+}
+export const atrasoAtual = (doc: Documento, d: Divida) =>
+  Math.max(0, arred(d.emAtraso - soma(vivos(doc.movimentosDivida).filter((m) => m.dividaId === d.id && m.tipo === 'atraso'), (m) => m.valor)))
+export const dividaTotal = (doc: Documento, ateMes?: string) => soma(dividasAtivas(doc), (d) => saldoDivida(doc, d, ateMes))
+export const faseAtual = (doc: Documento) => calcularFase(dividaTotal(doc))
+
+export const prestacaoPaga = (doc: Documento, dividaId: string, mes: string) =>
+  vivos(doc.despesas).find((x) => x.dividaId === dividaId && (x.mesRegular ?? mesDe(x.data)) === mes)
+
+export const dividasCalc = (doc: Documento): DividaCalc[] =>
+  dividasAtivas(doc).map((d) => ({ id: d.id, saldo: saldoDivida(doc, d), prestacao: d.prestacaoMensal, prioridade: d.prioridadeAmortizacao, taxaJuros: d.taxaJuros }))
+
+/** O que se pode amortizar: o saldo sem a prestação do mês, se ainda não foi paga. */
+export const disponiveisParaAmortizar = (doc: Documento, mes: string): DividaCalc[] =>
+  dividasCalc(doc).map((d) => ({ ...d, saldo: prestacaoPaga(doc, d.id, mes) ? d.saldo : arred(d.saldo - prestacaoDe(d)) }))
+
+// ---------- Carteiras ----------
+/** Saldos de hoje ou, com `ateMes`, do fim desse mês. */
+export function saldosCarteiras(doc: Documento, ateMes?: string): Record<TipoCarteira, number> {
+  const ate = <T extends { data: string; apagado?: boolean }>(l: T[]) => vivos(l).filter((x) => !ateMes || mesDe(x.data) <= ateMes)
+  const s = Object.fromEntries(doc.carteiras.map((c) => [c.id, c.saldoInicial])) as Record<TipoCarteira, number>
+  const receber = (d: Record<Destino, number>) => {
+    s.principal -= somaDivisao(d)
+    for (const [k, c] of Object.entries(CARTEIRA_DO_DESTINO)) s[c] += d[k as Destino]
+  }
+  for (const e of ate(doc.entradas)) if (!e.previsto) s[e.carteiraDestino] += e.valorLiquido
+  for (const d of ate(doc.despesas)) s[d.carteiraOrigem] -= d.valor
+  for (const c of ate(doc.comissoes)) {
+    s.principal += c.valorLiquidoRecebido
+    receber(c.divisao)
+    for (const o of (c.anulacao && (!ateMes || mesDe(c.anulacao.data) <= ateMes) ? c.anulacao.origens : [])) s[o.carteira] -= o.valor
+  }
+  for (const f of ate(doc.fechos)) receber(f.divisao)
+  for (const t of ate(doc.transferencias)) { s[t.de] -= t.valor; s[t.para] += t.valor }
+  for (const m of ate(doc.movimentosDivida)) if (m.carteiraOrigem && m.tipo !== 'acerto') s[m.carteiraOrigem] -= m.valor
+  for (const k of Object.keys(s) as TipoCarteira[]) s[k] = arred(s[k])
+  return s
+}
+
+// ---------- Pagamentos regulares ----------
+export function aplicaNoMes(r: Regular, mes: string): boolean {
+  if (!r.ativo || mes < mesDe(r.dataInicio) || (r.dataFim && mes > mesDe(r.dataFim))) return false
+  const n = difMeses(mesDe(r.dataInicio), mes)
+  return r.frequencia === 'mensal' || n % (r.frequencia === 'trimestral' ? 3 : 12) === 0
+}
+export interface PagamentoMes { regular: Regular; valor: number; data: string | null; pago?: { despesaId: string; data: string } }
+/** Pagamentos previstos do mês. As prestações seguem o saldo da dívida e desaparecem quando ela acaba. */
+export function pagamentosDoMes(doc: Documento, mes: string): PagamentoMes[] {
+  const l: PagamentoMes[] = []
+  for (const regular of vivos(doc.regulares)) {
+    if (!aplicaNoMes(regular, mes)) continue
+    const desp = vivos(doc.despesas).find((d) => d.regularId === regular.id && d.mesRegular === mes)
+    let valor = desp ? desp.valor : regular.valor
+    if (regular.dividaId && !desp) {
+      const d = doc.dividas.find((x) => x.id === regular.dividaId)
+      if (!d || d.apagado || !d.ativa) continue
+      valor = prestacaoDe({ saldo: saldoDivida(doc, d), prestacao: d.prestacaoMensal })
+      if (valor <= 0) continue
+    }
+    l.push({ regular, valor, data: regular.diaDoMes ? diaDoMes(mes, regular.diaDoMes) : null, pago: desp && { despesaId: desp.id, data: desp.data } })
+  }
+  return l.sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9'))
+}
+
+// ---------- Mês ----------
+export const CATEGORIAS: Record<Categoria, string> = {
+  renda: 'Renda', alimentacao: 'Alimentação', servicos: 'Água, luz e internet', transportes: 'Transportes',
+  lazer: 'Lazer', saude: 'Saúde', outras: 'Outras', dividas: 'Prestações de dívidas',
+}
+/** Só conta o que sai da conta principal e do cartão: gastar do lazer já foi descontado na divisão. */
+const doOrcamento = (c: TipoCarteira) => c === 'principal' || c === 'cartao_refeicao'
+export const despesasDoMes = (doc: Documento, mes: string) => vivos(doc.despesas).filter((d) => (d.mesRegular ?? mesDe(d.data)) === mes)
+
+export interface ResumoMes {
+  mes: string; ordenado: number; cartao: number; rendimentoEstimado: boolean; planeadas: number; reais: number
+  prestacoes: number; folga: number; folgaReal: number; coberto: number; defice: number
+}
+export function resumoMes(doc: Documento, mes: string): ResumoMes {
+  const ent = vivos(doc.entradas).filter((e) => e.mesOrcamento === mes)
+  const de = (t: string) => ent.filter((e) => e.tipo === t)
+  const ord = de('ordenado'), sub = de('subsidio_refeicao')
+  const ordenado = ord.length ? soma(ord, (e) => e.valorLiquido) : ordenadoLiquido(doc.config)
+  const cartao = sub.length ? soma(sub, (e) => e.valorLiquido) : cartaoMensal(doc.config)
+  const pag = pagamentosDoMes(doc, mes)
+  const planeadas = soma(pag.filter((p) => !p.regular.dividaId), (p) => p.valor)
+  const prestacoes = soma(pag.filter((p) => p.regular.dividaId), (p) => p.valor)
+  const reais = soma(despesasDoMes(doc, mes).filter((d) => d.categoria !== 'dividas' && doOrcamento(d.carteiraOrigem)), (d) => d.valor)
+  const folga = calcularFolga({ ordenado, cartao, despesas: planeadas, prestacoes })
+  const folgaReal = calcularFolga({ ordenado, cartao, despesas: reais, prestacoes })
+  const coberto = arred(
+    soma(vivos(doc.comissoes).filter((c) => c.cobertura?.mes === mes), (c) => c.cobertura!.valor) +
+    soma(vivos(doc.transferencias).filter((t) => t.mesCoberto === mes), (t) => t.valor) +
+    soma(ent.filter((e) => (e.tipo === 'extra' || e.tipo === 'outro') && e.carteiraDestino === 'principal' && !e.previsto), (e) => e.valorLiquido))
+  return {
+    mes, ordenado, cartao, planeadas, reais, prestacoes, folga, folgaReal, coberto,
+    rendimentoEstimado: !ord.length || !sub.length || [...ord, ...sub].some((e) => e.previsto),
+    defice: folga < 0 ? Math.max(0, arred(-folga - coberto)) : 0,
+  }
+}
+/** Mês que o dinheiro atual está a pagar. Antes do arranque é sempre o primeiro mês do plano. */
+export const mesCorrente = (doc: Documento, hojeIso: string) => (mesDe(hojeIso) < doc.config.mesInicio ? doc.config.mesInicio : mesDe(hojeIso))
+
+/** Orçamento por categoria a partir dos pagamentos regulares. */
+export function orcamentoPorCategoria(doc: Documento, mes: string): { categoria: Categoria; orcado: number; gasto: number }[] {
+  const pag = pagamentosDoMes(doc, mes), desp = despesasDoMes(doc, mes)
+  return (Object.keys(CATEGORIAS) as Categoria[]).map((categoria) => ({
+    categoria,
+    orcado: soma(pag.filter((p) => p.regular.categoria === categoria), (p) => p.valor),
+    gasto: soma(desp.filter((d) => d.categoria === categoria), (d) => d.valor),
+  })).filter((x) => x.orcado || x.gasto)
+}
+
+/** Gasto que conta para um teto mensal. "Outras" recebe também as categorias que não têm pagamento ou teto próprio. */
+export function gastoDoTeto(doc: Documento, r: Regular, mes: string): number {
+  const comTeto = new Set(vivos(doc.regulares).filter((x) => aplicaNoMes(x, mes)).map((x) => x.categoria))
+  return soma(despesasDoMes(doc, mes).filter((d) => doOrcamento(d.carteiraOrigem) && d.categoria !== 'dividas' &&
+    (d.categoria === r.categoria || (r.categoria === 'outras' && !comTeto.has(d.categoria)))), (d) => d.valor)
+}
+export const faltaPagar = (doc: Documento, mes: string) =>
+  soma(pagamentosDoMes(doc, mes).filter((p) => !p.pago), (p) => (p.regular.orcamento ? Math.max(0, p.valor - gastoDoTeto(doc, p.regular, mes)) : p.valor))
+
+// ---------- Projeções ----------
+/** O plano inicial: ordenado completo, despesas previstas e dívidas no arranque. É a lógica da folha de cálculo. */
+export function projetarPlano(doc: Documento, comissao: number, meses = 12, semExtra = false) {
+  const inicio = doc.config.mesInicio
+  return projetar({
+    inicio, meses, comissao, semExtra, regras: doc.regras,
+    rendimento: () => ordenadoLiquido(doc.config) + cartaoMensal(doc.config),
+    despesas: (m) => soma(vivos(doc.regulares).filter((r) => !r.dividaId && aplicaNoMes(r, m)), (r) => r.valor),
+    dividas: dividasAtivas(doc).map((d) => ({ id: d.id, saldo: d.saldoInicial, prestacao: d.prestacaoMensal, prioridade: d.prioridadeAmortizacao, taxaJuros: d.taxaJuros })),
+  })
+}
+/** A partir dos saldos de hoje. Se a folga deste mês já foi dividida, começa no mês seguinte. */
+export function projetarDeHoje(doc: Documento, hojeIso: string, comissao: number, meses: number, semExtra = false) {
+  const corrente = mesCorrente(doc, hojeIso)
+  const fechado = vivos(doc.fechos).some((f) => f.mes === corrente)
+  const inicio = fechado ? somaMeses(corrente, 1) : corrente
+  const s = saldosCarteiras(doc)
+  const jaPagas: Record<string, number> = {}
+  for (const d of dividasAtivas(doc)) { const p = prestacaoPaga(doc, d.id, inicio); if (p) jaPagas[d.id] = p.valor }
+  return projetar({
+    inicio, meses, comissao, semExtra, jaPagas, regras: doc.regras,
+    // Prestações do mês já fechado que ainda falta pagar contam como pagas antes de avançar.
+    dividas: fechado ? disponiveisParaAmortizar(doc, corrente) : dividasCalc(doc),
+    rendimento: (m) => { const r = resumoMes(doc, m); return r.ordenado + r.cartao },
+    despesas: (m) => resumoMes(doc, m).planeadas,
+    saldos: { poupanca: s.fundo_emergencia, investido: s.investimento, lazer: s.lazer, reserva: s.reserva_irs },
+  })
+}
