@@ -8,12 +8,12 @@ const h = vi.hoisted(() => ({ linha: null as null | { dados: unknown; versao: nu
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({
   auth: { onAuthStateChange: (f: never) => { h.sessao = f } },
   from: () => ({
-    select: () => ({ maybeSingle: async () => (h.falha ? { error: new TypeError('Failed to fetch') } : { data: h.linha && { dados: ordenar(JSON.parse(JSON.stringify(h.linha.dados))), versao: h.linha.versao } }) }),
-    update: (v: never) => ({ eq: (_c: string, versao: number) => ({ select: async () => { h.antesDeGravar?.(); if (h.linha!.versao !== versao) return { data: [] }; h.linha = v; h.escritas++; return { data: [{}] } } }) }),
+    select: () => ({ eq: () => ({ maybeSingle: async () => (h.falha ? { error: new TypeError('Failed to fetch') } : { data: h.linha && { dados: ordenar(JSON.parse(JSON.stringify(h.linha.dados))), versao: h.linha.versao } }) }) }),
+    update: (v: never) => ({ eq: () => ({ eq: (_c: string, versao: number) => ({ select: async () => { h.antesDeGravar?.(); if (h.linha!.versao !== versao) return { data: [] }; h.linha = v; h.escritas++; return { data: [{}] } } }) }) }),
     insert: (v: never) => ({ select: async () => { h.antesDeGravar?.(); if (h.linha) return { error: { code: '23505' }, data: null }; h.linha = v; h.escritas++; return { data: [{}] } } }),
   }),
 }) }))
-vi.mock('../src/lib/armazem', () => ({ lerDoc: () => h.local, definirDoc: async (d: unknown) => { h.local = d }, quandoAlterar: () => {} }))
+vi.mock('../src/lib/armazem', () => ({ lerDoc: () => h.local, definirDoc: async (d: unknown) => { h.local = d }, quandoAlterar: () => {}, chaveAtual: () => 'atual', lerContaAlheia: () => null }))
 vi.stubGlobal('navigator', { onLine: true })
 vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'hidden' })
 vi.stubGlobal('addEventListener', () => {})

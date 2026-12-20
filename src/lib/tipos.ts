@@ -6,6 +6,11 @@ export type TipoCarteira = 'principal' | 'cartao_refeicao' | 'fundo_emergencia' 
 export interface Carteira extends Registo { id: TipoCarteira; nome: string; saldoInicial: number }
 
 export type TipoEntrada = 'ordenado' | 'extra' | 'subsidio_refeicao' | 'outro'
+  | 'subsidio_ferias' | 'subsidio_natal' | 'horas_extra' | 'comissao' | 'premio' | 'pensao' | 'recibos_verdes'
+/** Rendimentos que pagam o mês. Os outros são extras: entram à parte e não mudam o previsto. */
+export const ENTRADAS_BASE: TipoEntrada[] = ['ordenado', 'pensao', 'recibos_verdes']
+/** O que fazer com um extra: guardar, pagar crédito mais depressa ou usar este mês. */
+export type UsoExtra = 'guardar' | 'credito' | 'mes'
 export interface Entrada extends Registo {
   data: string; tipo: TipoEntrada; descricao: string; valorBruto?: number; valorLiquido: number
   carteiraDestino: TipoCarteira; projeto?: string
@@ -13,6 +18,7 @@ export interface Entrada extends Registo {
   mesOrcamento: string
   /** Ainda não recebido: conta para a previsão, não para os saldos. */
   previsto?: boolean
+  usoExtra?: UsoExtra
 }
 
 export type Categoria = 'renda' | 'alimentacao' | 'servicos' | 'transportes' | 'lazer' | 'saude' | 'outras' | 'dividas'
@@ -72,8 +78,35 @@ export interface Config {
   metaFundo: number; mesInicio: string
 }
 
+export type Modo = 'normal' | 'simples'
+export type Modelo = 'conta_outrem' | 'reformado' | 'recibos_verdes' | 'avancado'
+/** Partes da app que cada pessoa liga ou desliga. O modelo «avancado» liga tudo. */
+export interface Modulos { comissoes: boolean; carteiras: boolean; divisao: boolean; cartaoRefeicao: boolean }
+/** Janela em que a app pergunta pelo ordenado. Se `diaFim` < `diaInicio`, atravessa o fim do mês (ex.: 26 a 1). */
+export interface Lembrete { ativo: boolean; diaInicio: number; diaFim: number; hora: string; avisoPagamentos: number | null }
+export interface Perfil {
+  upd: number; nome: string; modo: Modo; modelo: Modelo; modulos: Modulos
+  /** Falso enquanto o assistente inicial não acabou. */
+  configurado: boolean; passo?: number
+  lembrete: Lembrete
+  /** Extras que a pessoa costuma receber, para aparecerem logo em «Recebi dinheiro». */
+  extras: TipoEntrada[]
+}
+export type TipoFonte = 'ordenado' | 'pensao' | 'recibos_verdes' | 'subsidio_ferias' | 'subsidio_natal' | 'subsidio_refeicao' | 'outro'
+/** Rendimento previsto. `meses` vazio quer dizer todos os meses; os subsídios têm o mês (1 a 12) em que chegam. */
+export interface Fonte extends Registo {
+  tipo: TipoFonte; nome: string; valor: number; dia: number | null; meses: number[]
+  /** Pago às prestações com o ordenado (duodécimos). */
+  duodecimos?: boolean
+  /** Chega no fim do mês e paga o mês seguinte. */
+  pagaMesSeguinte?: boolean
+}
+/** O que um ajudante alterou na conta de outra pessoa. */
+export interface Alteracao extends Registo { data: string; quem: string; texto: string }
+
 export interface Documento {
   versao: 1
+  perfil: Perfil
   config: Config
   regras: Regras
   carteiras: Carteira[]
@@ -85,6 +118,8 @@ export interface Documento {
   comissoes: Comissao[]
   fechos: FechoFolga[]
   transferencias: Transferencia[]
+  fontes: Fonte[]
+  historico: Alteracao[]
 }
-export const COLECOES = ['carteiras', 'entradas', 'regulares', 'despesas', 'dividas', 'movimentosDivida', 'comissoes', 'fechos', 'transferencias'] as const
+export const COLECOES = ['carteiras', 'entradas', 'regulares', 'despesas', 'dividas', 'movimentosDivida', 'comissoes', 'fechos', 'transferencias', 'fontes', 'historico'] as const
 export type Colecao = (typeof COLECOES)[number]

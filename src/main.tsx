@@ -5,8 +5,10 @@ import './estilos.css'
 import App from './App'
 import { carregar } from './lib/armazem'
 import { iniciarNuvem } from './lib/nuvem'
+import { lerEnderecoInicial } from './lib/convite'
 import { UiProvider } from './ui/base'
 
+lerEnderecoInicial()
 registerSW({ immediate: true })
 void carregar().then(() => {
   iniciarNuvem()

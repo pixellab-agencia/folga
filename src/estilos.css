@@ -32,6 +32,8 @@
 }
 @layer base {
   html { background: var(--fundo); -webkit-text-size-adjust: 100%; }
+  /* Modo simples: letra base de 20 px. Como o Tailwind mede em rem, os botões e os espaços crescem na mesma proporção. */
+  html.simples { font-size: 125%; }
   body { margin: 0; background: var(--fundo); color: var(--tinta); font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
   h1, h2, h3 { font-family: var(--font-titulo); font-weight: 700; line-height: 1.2; text-wrap: balance; }
   button, select, summary, [role='button'] { cursor: pointer; }

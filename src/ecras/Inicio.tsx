@@ -8,6 +8,9 @@ import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Documento, TipoCarteira } from '../lib/tipos'
 import { Barra, Botao, COR, LegendaDivisao, Pagina, Seccao, Tira, useUi, Vazio } from '../ui/base'
 import { Conta, DividirFolga, FormOrdenado, FormTransferencia } from '../ui/formularios'
+import { AvisoSubsidio, PerguntaOrdenado } from '../ui/lembretes'
+import { podeGastar } from '../lib/estado'
+import { diasNoMes } from '../lib/formato'
 import { ir } from '../ui/rota'
 
 const GraficoMeses = lazy(() => import('../ui/graficos'))
@@ -40,13 +43,23 @@ function FolgaDoMes({ doc, r }: { doc: Documento; r: ResumoMes }) {
   </section>
 }
 
+/** Para quem não divide a folga: quanto pode gastar até ao fim do mês, como no modo simples. */
+function PodeGastar({ doc, mes }: { doc: Documento; mes: string }) {
+  const p = podeGastar(doc, mes)
+  return <section className="rounded-3xl bg-painel p-6 text-sobre-painel sm:p-8">
+    <h2 className="text-base font-semibold text-sobre-painel2">Pode gastar até {diasNoMes(mes)} de {nomeMes(mes, false)}</h2>
+    <p className="mt-1 font-titulo text-5xl leading-tight font-extrabold sm:text-6xl">{eur(p.valor)}</p>
+    <p className="mt-2 max-w-prose text-sobre-painel2">Entram {eur(p.rendimento)}{p.extras > 0 && ` e ${eur(p.extras)} de extras`}{p.estimado && ' (previsto)'}, já saíram {eur(p.gasto)} e faltam pagar {eur(p.faltaPagar)}.</p>
+  </section>
+}
+
 export default function Inicio() {
   const doc = useDoc(), ui = useUi()
   const mes = mesCorrente(doc, hoje()), r = resumoMes(doc, mes), seguinte = somaMeses(mes, 1), rs = resumoMes(doc, seguinte)
   const s = saldosCarteiras(doc), total = dividaTotal(doc), meta = doc.config.metaFundo
   const porPagar = [...pagamentosDoMes(doc, mes), ...pagamentosDoMes(doc, seguinte)].filter((p) => !p.pago && !p.regular.orcamento)
   const deste = porPagar.filter((p, i) => porPagar.findIndex((q) => q.regular.id === p.regular.id) === i).slice(0, 5)
-  const proj = projetarDeHoje(doc, hoje(), 0, 12), zero = mesDividaZero(proj)
+  const proj = projetarDeHoje(doc, hoje(), 0, 12, !doc.perfil.modulos.divisao), zero = mesDividaZero(proj)
   const passado: { mes: string; divida: number }[] = []
   for (let m = doc.config.mesInicio; m < proj[0].mes; m = somaMeses(m, 1)) passado.push({ mes: m, divida: dividaTotal(doc, m) })
   const ate = proj.findIndex((l) => l.divida <= 0.005)
@@ -57,9 +70,11 @@ export default function Inicio() {
   return <Pagina titulo={maiuscula(nomeMes(mes))}>
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
       <div className="min-w-0 space-y-6">
-        <FolgaDoMes doc={doc} r={r} />
-        <Botao grande className="w-full" onClick={() => ir('comissao')}><Coins className="size-6" />Registar comissão</Botao>
-        {(proximoOrdenado || dividirSeguinte) && <Seccao><div className="flex flex-wrap items-center justify-between gap-3">
+        <PerguntaOrdenado />
+        <AvisoSubsidio mes={mes} />
+        {doc.perfil.modulos.divisao ? <FolgaDoMes doc={doc} r={r} /> : <PodeGastar doc={doc} mes={mes} />}
+        {doc.perfil.modulos.comissoes && <Botao grande className="w-full" onClick={() => ir('comissao')}><Coins className="size-6" />Registar comissão</Botao>}
+        {doc.perfil.modulos.divisao && (proximoOrdenado || dividirSeguinte) && <Seccao><div className="flex flex-wrap items-center justify-between gap-3">
           <p>{dividirSeguinte ? `O dinheiro de ${nomeMes(seguinte, false)} já chegou. Falta dividir a folga de ${eur(rs.folga)}.` : `O próximo ordenado paga ${nomeMes(seguinte, false)}.`}</p>
           {dividirSeguinte ? <Botao tom="secundario" onClick={() => ui.abrir(`Dividir a folga de ${nomeMes(seguinte, false)}`, (f) => <DividirFolga mes={seguinte} fechar={f} />)}>Dividir folga</Botao>
             : <Botao tom="secundario" onClick={() => ui.abrir('Registar ordenado', (f) => <FormOrdenado mes={seguinte} fechar={f} />)}>Registar ordenado</Botao>}
@@ -73,14 +88,15 @@ export default function Inicio() {
         </Seccao>
       </div>
       <div className="min-w-0 space-y-6">
-        <Seccao titulo="Carteiras" acao={<Botao tom="texto" onClick={() => ui.abrir('Transferir entre carteiras', (f) => <FormTransferencia fechar={f} />)}><ArrowLeftRight className="size-4" />Transferir</Botao>}>
+        {doc.perfil.modulos.carteiras && <Seccao titulo="Carteiras" acao={<Botao tom="texto" onClick={() => ui.abrir('Transferir entre carteiras', (f) => <FormTransferencia fechar={f} />)}><ArrowLeftRight className="size-4" />Transferir</Botao>}>
           <ul className="divide-y divide-linha">{(Object.keys(NOMES_CARTEIRA) as TipoCarteira[]).map((k) => {
             const I = IconeCarteira[k]
             return <li key={k} className="py-3"><div className="flex items-center gap-3"><I className="size-5 shrink-0" style={{ color: COR_CARTEIRA[k] }} aria-hidden /><span className="flex-1">{NOMES_CARTEIRA[k]}</span><strong className={`font-semibold ${s[k] < 0 ? 'text-sai' : ''}`}>{eur(s[k])}</strong></div>
               {k === 'fundo_emergencia' && meta > 0 && <div className="mt-2 pl-8"><Barra valor={s[k]} max={meta} cor={COR('poupanca')} rotulo="Progresso do fundo de emergência" /><p className="mt-1 text-sm text-tinta2">{pct(Math.min(100, Math.max(0, Math.round((s[k] / meta) * 100))))} da meta de {eur(meta)}</p></div>}
             </li>
           })}</ul>
-        </Seccao>
+        </Seccao>}
+        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheu guardar.</p></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">

@@ -9,7 +9,7 @@ import { FormAmortizar, FormDivida } from '../ui/formularios'
 export default function Dividas() {
   const doc = useDoc(), ui = useUi()
   const ds = dividasAtivas(doc), total = dividaTotal(doc)
-  const com = projetarDeHoje(doc, hoje(), 0, 120), sem = projetarDeHoje(doc, hoje(), 0, 120, true)
+  const sem = projetarDeHoje(doc, hoje(), 0, 120, true), com = doc.perfil.modulos.divisao ? projetarDeHoje(doc, hoje(), 0, 120) : sem
   const fim = (l: typeof com, id: string) => { const m = l.find((x) => x.dividas[id] <= 0.005)?.mes; return m ? nomeMes(m) : 'mais de 10 anos' }
   const nova = () => ui.abrir('Nova dívida', (f) => <FormDivida fechar={f} />)
   const zero = (l: typeof com) => { const m = mesDividaZero(l); return m ? nomeMes(m) : 'mais de 10 anos' }
