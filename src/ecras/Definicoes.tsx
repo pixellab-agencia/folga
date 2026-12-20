@@ -13,7 +13,7 @@ import { FormLembrete, LigarNotificacoes, resumoLembrete } from '../ui/lembretes
 import { AspetoApp } from './Simples'
 import { ir } from '../ui/rota'
 import { NOME_PROJETO, NOME_TIPO } from '../ui/formularios'
-import { BotaoGoogle, BotaoImportar, Conta } from './Acesso'
+import { BotaoGoogle, BotaoImportar, Conta, EntrarComCodigo } from './Acesso'
 
 type Coluna = `${'folga' | 'comissoes'}.${'fase1' | 'fase2'}`
 const COLUNAS: [Coluna, string][] = [['folga.fase1', 'Com dívidas'], ['folga.fase2', 'Sem dívidas'], ['comissoes.fase1', 'Com dívidas'], ['comissoes.fase2', 'Sem dívidas']]
@@ -169,7 +169,7 @@ export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
   return <Pagina titulo="Definições">
     {nuvemConfigurada && <Seccao titulo="Conta e sincronização">{n.email ? <div className="space-y-3"><p>Entraste como {n.email}. {ESTADOS[n.estado]} {n.ultima && `Última vez às ${new Date(n.ultima).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}.`}</p>{n.erro && <p className="text-sai">{n.erro}</p>}
       <div className="flex flex-wrap gap-3"><Botao tom="secundario" onClick={() => void sincronizar()}><RefreshCw className="size-4" />Sincronizar agora</Botao><Botao tom="secundario" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste aparelho, mas deixam de sincronizar.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div></div>
-      : <div className="max-w-md space-y-4"><p className="text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><BotaoGoogle /><Conta /></div>}</Seccao>}
+      : <div className="max-w-md space-y-4"><p className="text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><BotaoGoogle /><details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com código por e-mail</summary><div className="pt-3"><EntrarComCodigo /></div></details><Conta /></div>}</Seccao>}
     <Seccao titulo="Aspeto da app"><div className="max-w-md"><AspetoApp /></div></Seccao>
     {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convide alguém, peça ajuda ou veja quem a pode ver.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
     <Perfil /><Lembretes />
