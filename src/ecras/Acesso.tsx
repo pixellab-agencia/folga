@@ -125,10 +125,10 @@ function BoasVindasConvite({ codigo, erro }: { codigo: string; erro: string | nu
     <p className="mt-3 mb-8 text-lg text-tinta2">A Folga mostra quanto pode gastar até ao fim do mês, já com as contas e o crédito tirados. Para começar, entre com a conta Google deste telemóvel, ou com um código enviado para o seu e-mail. Não precisa de palavra-passe nova.</p>
     {erro && <div className="mb-6"><Aviso>{erro}</Aviso></div>}
     {info === undefined ? <p>A abrir o convite…</p>
-      : info && !info.valido ? <Aviso>Este convite já foi usado ou expirou. Peça um link novo a {info.ajudante}. Se já criou a conta, entre com o Google na mesma.</Aviso>
+      : info && !info.valido ? <Aviso>Este convite já foi usado ou expirou. Peça um link novo a {info.ajudante}. Se já criou a conta, entre na mesma, com o Google ou com o código por e-mail.</Aviso>
       : info === null ? <Aviso>Não encontrei este convite. Confirme que abriu o link completo, ou peça um novo.</Aviso> : null}
     <div className="mt-6 space-y-4"><BotaoGoogle texto="Entrar com Google" />
-      <p className="text-sm text-tinta2">Use a conta Google com o e-mail para onde foi feito o convite. {info?.ajudante ? `${info.ajudante} só vê os seus dados se o autorizar.` : ''}</p>
+      <p className="text-sm text-tinta2">Use o e-mail para onde foi feito o convite, com a conta Google ou com um código. {info?.ajudante ? `${info.ajudante} só vê os seus dados se o autorizar.` : ''}</p>
       <details className="border-t border-linha pt-4"><summary className="min-h-11 py-2 font-semibold text-acao">Não tem conta Google? Entrar com o e-mail</summary>
         <div className="pt-3"><EntrarComCodigo /></div></details></div>
   </Moldura>

@@ -105,14 +105,14 @@ function NovoConvite() {
   return <Formulario texto={espera ? 'A criar…' : 'Criar link de convite'} enviar={async () => {
     if (espera) return
     if (!nome.trim() || !meu.trim()) return setErro('Escreva os dois nomes.')
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreva o e-mail da conta Google dessa pessoa.')
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreva o e-mail dessa pessoa.')
     setEspera(true); setErro(null)
     try { setCodigo(await criarConvite(nome.trim(), email, meu.trim())); void recarregarFamilia() }
     catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
   }}>
     <CampoTexto rotulo="O seu nome, como a pessoa o conhece" valor={meu} mudar={setMeu} autoComplete="given-name" />
     <CampoTexto rotulo="Nome de quem convida" valor={nome} mudar={setNome} autoComplete="off" placeholder="Por exemplo: Mãe" />
-    <CampoTexto rotulo="E-mail da conta Google dessa pessoa" tipo="email" valor={email} mudar={setEmail} autoComplete="off" erro={erro}
+    <CampoTexto rotulo="E-mail dessa pessoa" tipo="email" valor={email} mudar={setEmail} autoComplete="off" erro={erro}
       ajuda="Só esse e-mail consegue criar conta com este link. O link vale 14 dias e só se usa uma vez." />
   </Formulario>
 }
@@ -121,7 +121,7 @@ export function PartilharConvite({ codigo, nome, meuNome }: { codigo: string; no
   const ui = useUi(), link = linkConvite(codigo)
   const texto = `Olá ${nome}! Abre este link no Chrome e responde às perguntas. Se te enganares, carrega em «Pedir ajuda» e eu trato do resto. ${meuNome}\n${link}`
   return <div className="space-y-4">
-    <p>Envie este link a {nome}. Quando o abrir, a Folga pede para entrar com a conta Google e explica o resto.</p>
+    <p>Envie este link a {nome}. Quando o abrir, a Folga pede para entrar com a conta Google ou com um código enviado para esse e-mail, e explica o resto.</p>
     <p className="rounded-xl bg-suave p-3 font-mono text-sm break-all">{link}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {'share' in navigator && <Botao onClick={() => navigator.share({ title: 'Convite para a Folga', text: texto }).catch(() => {})}><Share2 className="size-5" />Partilhar</Botao>}
