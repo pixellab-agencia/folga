@@ -1,15 +1,19 @@
 import { useState } from 'react'
+import { Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Download, RefreshCw } from 'lucide-react'
-import { gravar, gravarConfig, gravarRegras, lerDoc, useDoc } from '../lib/armazem'
+import { apagar, gravar, gravarConfig, gravarPerfil, gravarRegras, lerDoc, limparAparelho, novoId, useContaAlheia, useDoc } from '../lib/armazem'
 import { cartaoMensal, ordenadoLiquido, validarPercentagens } from '../lib/calculo'
 import { CATEGORIAS, vivos } from '../lib/estado'
 import { dataPT, eur, hoje, lerValor, paraCampo } from '../lib/formato'
-import { nuvemConfigurada, sair, sincronizar, useNuvem } from '../lib/nuvem'
-import { NOMES_CARTEIRA, REGRAS_PADRAO } from '../lib/padroes'
-import { DESTINOS, type Destino, type Divisao, type TipoCarteira } from '../lib/tipos'
-import { Botao, CampoEuros, CampoTexto, COR, Formulario, NOME_DESTINO, Pagina, Seccao, useUi } from '../ui/base'
+import { apagarConta, nuvemConfigurada, sair, sincronizar, useNuvem } from '../lib/nuvem'
+import { MODELOS, NOMES_CARTEIRA, REGRAS_PADRAO } from '../lib/padroes'
+import { DESTINOS, type Destino, type Divisao, type Fonte, type Modulos, type TipoCarteira, type TipoFonte } from '../lib/tipos'
+import { Aviso, Botao, BotaoIcone, Caixa, CampoEuros, CampoTexto, COR, Escolha, Formulario, NOME_DESTINO, Pagina, Seccao, useUi, Vazio } from '../ui/base'
+import { FormLembrete, LigarNotificacoes, resumoLembrete } from '../ui/lembretes'
+import { AspetoApp } from './Simples'
+import { ir } from '../ui/rota'
 import { NOME_PROJETO, NOME_TIPO } from '../ui/formularios'
-import { BotaoImportar, Conta } from './Acesso'
+import { BotaoGoogle, BotaoImportar, Conta } from './Acesso'
 
 type Coluna = `${'folga' | 'comissoes'}.${'fase1' | 'fase2'}`
 const COLUNAS: [Coluna, string][] = [['folga.fase1', 'Com dívidas'], ['folga.fase2', 'Sem dívidas'], ['comissoes.fase1', 'Com dívidas'], ['comissoes.fase2', 'Sem dívidas']]
@@ -89,14 +93,92 @@ function Copias() {
   </div></Seccao>
 }
 
+const NOMES_MODULO: [keyof Modulos, string, string][] = [
+  ['carteiras', 'Carteiras', 'Fundo de emergência, investimento, lazer e reserva de IRS, com saldos próprios.'],
+  ['divisao', 'Dividir a folga', 'Repartir o que sobra do mês por percentagens.'],
+  ['comissoes', 'Comissões', 'Registar comissões e dividi-las pelas regras.'],
+  ['cartaoRefeicao', 'Cartão refeição', 'O subsídio de refeição fica numa carteira própria.'],
+]
+function Perfil() {
+  const doc = useDoc(), ui = useUi(), p = doc.perfil
+  const [nome, setNome] = useState(p.nome)
+  return <Seccao titulo="Perfil e partes da app">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3"><div className="min-w-48 flex-1"><CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoComplete="given-name" /></div>
+        <Botao tom="secundario" onClick={() => { gravarPerfil({ nome: nome.trim() }); ui.avisar('Nome guardado') }}>Guardar nome</Botao></div>
+      <p className="text-tinta2">Modelo: {MODELOS[p.modelo].nome}. Ligue só o que usa; os dados não se perdem ao desligar.</p>
+      <div className="grid gap-1 sm:grid-cols-2">{NOMES_MODULO.map(([k, t, n]) => <Caixa key={k} valor={p.modulos[k]} mudar={(v) => gravarPerfil({ modulos: { ...p.modulos, [k]: v } })} rotulo={<><span className="font-semibold">{t}</span><span className="block text-sm text-tinta2">{n}</span></>} />)}</div>
+      {p.modelo !== 'avancado' && <Botao tom="texto" onClick={async () => { if (await ui.confirmar({ titulo: 'Refazer a configuração inicial?', texto: 'Volta às seis perguntas, com as respostas que já deu preenchidas. Os gastos e o dinheiro registado não mudam.', botao: 'Refazer' })) gravarPerfil({ configurado: false, passo: 1 }) }}>Refazer a configuração inicial</Botao>}
+    </div>
+  </Seccao>
+}
+
+const TIPOS_FONTE: [TipoFonte, string][] = [['ordenado', 'Ordenado'], ['pensao', 'Pensão'], ['recibos_verdes', 'Recibos verdes'], ['subsidio_ferias', 'Subsídio de férias'], ['subsidio_natal', 'Subsídio de Natal'], ['subsidio_refeicao', 'Subsídio de refeição'], ['outro', 'Outro rendimento']]
+const MESES_ANO: [string, string][] = [['0', 'Todos os meses'], ...['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'].map((m, i) => [String(i + 1), `Só em ${m}`] as [string, string])]
+function FormFonte({ fechar, editar }: { fechar: () => void; editar?: Fonte }) {
+  const ui = useUi()
+  const [tipo, setTipo] = useState<TipoFonte>(editar?.tipo ?? 'ordenado'), [valor, setValor] = useState(editar ? paraCampo(editar.valor) : ''), [dia, setDia] = useState(editar?.dia ? String(editar.dia) : '')
+  const [mes, setMes] = useState(String(editar?.meses[0] ?? 0)), [duo, setDuo] = useState(!!editar?.duodecimos), [tentou, setTentou] = useState(false)
+  const v = lerValor(valor), d = Number(dia), sub = tipo === 'subsidio_ferias' || tipo === 'subsidio_natal'
+  return <Formulario texto={editar ? 'Guardar' : 'Adicionar'} enviar={() => {
+    setTentou(true)
+    if (!v || v <= 0 || (dia && !(d >= 1 && d <= 31))) return
+    gravar('fontes', { ...editar, id: editar?.id ?? novoId(), tipo, nome: TIPOS_FONTE.find(([k]) => k === tipo)![1], valor: v, dia: dia ? d : null, meses: mes === '0' ? [] : [Number(mes)], duodecimos: (sub && duo) || undefined, pagaMesSeguinte: !!dia && d > 10 && !sub })
+    ui.avisar('Rendimento guardado'); fechar()
+  }} extra={editar && <Botao tom="secundario" onClick={() => { apagar('fontes', editar.id); fechar() }}><Trash2 className="size-4" />Apagar</Botao>}>
+    <Escolha rotulo="Tipo" valor={tipo} mudar={setTipo} opcoes={TIPOS_FONTE} />
+    <CampoEuros rotulo="Valor líquido" valor={valor} mudar={setValor} erro={tentou && !(v && v > 0) ? 'Escreva um valor maior do que zero.' : null} />
+    <div className="grid grid-cols-2 gap-3"><CampoTexto rotulo="Dia em que chega" valor={dia} mudar={setDia} placeholder="1 a 31" erro={tentou && dia && !(d >= 1 && d <= 31) ? 'Escreva um dia entre 1 e 31.' : null} />
+      <Escolha rotulo="Quando" valor={mes} mudar={setMes} opcoes={MESES_ANO} /></div>
+    {sub && <Caixa rotulo="Recebo em duodécimos, com o ordenado" valor={duo} mudar={setDuo} />}
+  </Formulario>
+}
+function Rendimentos() {
+  const doc = useDoc(), ui = useUi(), l = vivos(doc.fontes)
+  const nova = () => ui.abrir('Novo rendimento', (f) => <FormFonte fechar={f} />)
+  return <Seccao titulo="Rendimentos previstos" acao={<Botao tom="texto" onClick={nova}><Plus className="size-4" />Adicionar</Botao>}>
+    {l.length ? <ul className="divide-y divide-linha">{l.map((f) => <li key={f.id} className="flex items-center gap-3 py-2.5">
+      <div className="min-w-0 flex-1"><p>{f.nome}</p><p className="text-sm text-tinta2">{[f.dia ? `dia ${f.dia}` : null, f.duodecimos ? 'em duodécimos' : f.meses.length ? MESES_ANO[f.meses[0]][1].toLowerCase() : 'todos os meses'].filter(Boolean).join(', ')}</p></div>
+      <strong className="font-semibold">{eur(f.valor)}</strong><BotaoIcone rotulo={`Editar ${f.nome}`} onClick={() => ui.abrir('Editar rendimento', (x) => <FormFonte fechar={x} editar={f} />)}><Pencil className="size-5" /></BotaoIcone></li>)}</ul>
+      : <Vazio>Sem rendimentos previstos. Usa o ordenado bruto e o subsídio das definições abaixo.</Vazio>}
+  </Seccao>
+}
+
+function Lembretes() {
+  const doc = useDoc(), [editar, setEditar] = useState(false)
+  return <Seccao titulo="Lembretes">
+    {editar ? <FormLembrete depois={() => setEditar(false)} /> : <div className="flex flex-wrap items-center justify-between gap-3"><p>{resumoLembrete(doc.perfil.lembrete)}.</p><Botao tom="secundario" onClick={() => setEditar(true)}>Mudar</Botao></div>}
+    <div className="mt-4 max-w-md"><LigarNotificacoes /></div>
+  </Seccao>
+}
+
+function Privacidade() {
+  const n = useNuvem(), ui = useUi()
+  return <Seccao titulo="Privacidade">
+    <p className="mb-3 text-tinta2">Os dados ficam neste aparelho e, com conta, num servidor Supabase na União Europeia (Irlanda). Só os vê quem autorizar em Família. A cópia de segurança, mais acima, exporta tudo.</p>
+    <Botao tom="perigo" onClick={async () => {
+      if (!(await ui.confirmar({ titulo: n.email ? 'Apagar a conta e todos os dados?' : 'Apagar os dados deste aparelho?', texto: n.email ? 'A conta, os dados na nuvem e as autorizações de família são apagados para sempre. Exporte uma cópia antes, se a quiser guardar.' : 'Tudo o que está neste aparelho é apagado. Exporte uma cópia antes, se a quiser guardar.', botao: 'Apagar tudo', perigo: true }))) return
+      try { if (n.email) await apagarConta(); await limparAparelho() } catch (e) { ui.avisar((e as Error).message) }
+    }}><Trash2 className="size-4" />{n.email ? 'Apagar a conta' : 'Apagar os dados'}</Botao>
+  </Seccao>
+}
+
 const ESTADOS = { desligada: '', a_sincronizar: 'A sincronizar…', sincronizada: 'Tudo sincronizado.', offline: 'Sem internet. As alterações seguem quando houver rede.', erro: 'Não foi possível sincronizar.' }
 export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
-  const n = useNuvem(), ui = useUi()
+  const n = useNuvem(), ui = useUi(), doc = useDoc(), alheia = useContaAlheia()
   return <Pagina titulo="Definições">
     {nuvemConfigurada && <Seccao titulo="Conta e sincronização">{n.email ? <div className="space-y-3"><p>Entraste como {n.email}. {ESTADOS[n.estado]} {n.ultima && `Última vez às ${new Date(n.ultima).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}.`}</p>{n.erro && <p className="text-sai">{n.erro}</p>}
       <div className="flex flex-wrap gap-3"><Botao tom="secundario" onClick={() => void sincronizar()}><RefreshCw className="size-4" />Sincronizar agora</Botao><Botao tom="secundario" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste aparelho, mas deixam de sincronizar.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div></div>
-      : <div className="max-w-md"><p className="mb-4 text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><Conta /></div>}</Seccao>}
-    <Rendimento /><Regras /><SaldosIniciais /><Copias />
+      : <div className="max-w-md space-y-4"><p className="text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><BotaoGoogle /><Conta /></div>}</Seccao>}
+    <Seccao titulo="Aspeto da app"><div className="max-w-md"><AspetoApp /></div></Seccao>
+    {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convide alguém, peça ajuda ou veja quem a pode ver.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
+    <Perfil /><Lembretes />
+    {(doc.perfil.modelo !== 'avancado' || vivos(doc.fontes).length > 0) && <Rendimentos />}
+    {!vivos(doc.fontes).length && <Rendimento />}
+    {doc.perfil.modulos.divisao && <Regras />}
+    {doc.perfil.modulos.carteiras && <SaldosIniciais />}
+    <Copias />
+    {alheia ? <Aviso>Está na conta de {alheia.nome}. A conta e o PIN só se mudam no telemóvel dessa pessoa.</Aviso> : <Privacidade />}
     <Seccao titulo="PIN"><p className="mb-3 text-tinta2">O PIN só vale neste aparelho e é pedido quando abres a app ou voltas passado um minuto.</p><Botao tom="secundario" onClick={mudarPin}>Mudar PIN</Botao></Seccao>
   </Pagina>
 }

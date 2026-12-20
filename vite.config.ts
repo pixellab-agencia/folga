@@ -9,8 +9,8 @@ export default defineConfig({
   base,
   plugins: [react(), tailwindcss(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['icone.svg', 'icone-180.png'],
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/*latin-ext*', '**/*italic*'] },
+    includeAssets: ['icone.svg', 'icone-180.png', 'push-sw.js'],
+    workbox: { importScripts: ['push-sw.js'], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['**/*latin-ext*', '**/*italic*'] },
     manifest: {
       name: 'Folga', short_name: 'Folga', description: 'Controlo pessoal de rendimentos, despesas e dívidas.', lang: 'pt-PT',
       display: 'standalone', start_url: base, scope: base, background_color: '#eff3f8', theme_color: '#14264a',

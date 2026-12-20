@@ -149,6 +149,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [conf, setConf] = useState<{ o: Parameters<Ui['confirmar']>[0]; r: (v: boolean) => void } | null>(null)
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t) }, [toast])
   const n = useRef(0)
+  // Avisos que vêm de fora dos ecrãs (por exemplo, uma alteração recusada na conta de outra pessoa).
+  useEffect(() => { const f = (e: Event) => setToast({ t: (e as CustomEvent<string>).detail, n: ++n.current }); addEventListener('folga:aviso', f); return () => removeEventListener('folga:aviso', f) }, [])
   const ui = useMemo<Ui>(() => ({
     avisar: (t) => setToast({ t, n: ++n.current }),
     confirmar: (o) => new Promise((r) => setConf({ o, r })),
@@ -167,4 +169,21 @@ export function UiProvider({ children }: { children: ReactNode }) {
       {toast && <div key={toast.n} className="folheto flex items-center gap-2 rounded-xl bg-tinta px-4 py-3 font-medium text-fundo"><Check className="size-5" aria-hidden />{toast.t}</div>}
     </div>
   </Ctx.Provider>
+}
+
+// ---------- Modo simples e assistente ----------
+/** Escolha grande, para tocar com o polegar: um quadrado com o visto e o texto. */
+export function Opcao({ ativo, onClick, children, nota }: { ativo: boolean; onClick: () => void; children: ReactNode; nota?: ReactNode }) {
+  return <button type="button" aria-pressed={ativo} onClick={onClick} className={juntar('flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-4 py-2 text-left font-semibold',
+    ativo ? 'border-acao bg-suave' : 'border-linha bg-folha hover:bg-suave')}>
+    <span aria-hidden className={juntar('flex size-7 shrink-0 items-center justify-center rounded-lg border-2', ativo ? 'border-acao bg-acao text-sobre-acao' : 'border-linha')}>{ativo && <Check className="size-5" />}</span>
+    <span className="min-w-0 flex-1">{children}</span>{nota && <span className="text-sm font-normal text-tinta2">{nota}</span>}
+  </button>
+}
+/** Grelha de dias do mês. */
+export function Dias({ rotulo, valor, mudar }: { rotulo: string; valor: number | null; mudar: (d: number) => void }) {
+  return <div role="group" aria-label={rotulo} className="grid grid-cols-7 gap-1.5">
+    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <button key={d} type="button" aria-pressed={d === valor} onClick={() => mudar(d)}
+      className={juntar('min-h-11 rounded-xl font-semibold', d === valor ? 'bg-acao text-sobre-acao' : 'bg-suave hover:bg-linha')}>{d}</button>)}
+  </div>
 }

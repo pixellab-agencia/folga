@@ -1,7 +1,7 @@
 /** Tudo o que a app mostra é derivado dos registos. Nenhum saldo é guardado, por isso apagar um registo desfaz o seu efeito. */
 import { calcularFase, calcularFolga, cartaoMensal, ordenadoLiquido, prestacaoDe, projetar, somaDivisao, type DividaCalc } from './calculo'
 import { arred, diaDoMes, difMeses, mesDe, somaMeses } from './formato'
-import type { Categoria, Destino, Divida, Documento, Regular, TipoCarteira } from './tipos'
+import { ENTRADAS_BASE, type Categoria, type Destino, type Divida, type Documento, type Entrada, type Fonte, type Regular, type TipoCarteira } from './tipos'
 
 export const vivos = <T extends { apagado?: boolean }>(l: T[]) => l.filter((x) => !x.apagado)
 const soma = <T,>(l: T[], f: (x: T) => number) => arred(l.reduce((s, x) => s + f(x), 0))
@@ -104,12 +104,38 @@ export interface ResumoMes {
   mes: string; ordenado: number; cartao: number; rendimentoEstimado: boolean; planeadas: number; reais: number
   prestacoes: number; folga: number; folgaReal: number; coberto: number; defice: number
 }
+// ---------- Rendimentos previstos ----------
+const BASE_FONTE = new Set<Fonte['tipo']>(['ordenado', 'pensao', 'recibos_verdes', 'outro'])
+const numMes = (mes: string) => Number(mes.slice(5, 7))
+/** Fontes que pagam o mês: as que chegam no fim do mês anterior contam para o seguinte. */
+export const fontesDoMes = (doc: Documento, mes: string) => vivos(doc.fontes).filter((f) => {
+  const chega = f.pagaMesSeguinte ? somaMeses(mes, -1) : mes
+  return !f.meses.length || f.meses.includes(numMes(chega))
+})
+/** Ordenado e cartão previstos. Sem fontes registadas, usa as definições da Folga original (bruto, Segurança Social e subsídio por dia). */
+export function rendimentoPrevisto(doc: Documento, mes: string): { base: number; cartao: number } {
+  if (!vivos(doc.fontes).length) return { base: ordenadoLiquido(doc.config), cartao: cartaoMensal(doc.config) }
+  const f = fontesDoMes(doc, mes)
+  const duo = soma(vivos(doc.fontes).filter((x) => x.duodecimos && (x.tipo === 'subsidio_ferias' || x.tipo === 'subsidio_natal')), (x) => x.valor / 12)
+  return {
+    base: arred(soma(f.filter((x) => BASE_FONTE.has(x.tipo)), (x) => x.valor) + duo),
+    cartao: soma(f.filter((x) => x.tipo === 'subsidio_refeicao'), (x) => x.valor),
+  }
+}
+/** Subsídios que chegam este mês por inteiro (não em duodécimos). */
+export const subsidiosDoMes = (doc: Documento, mes: string) =>
+  vivos(doc.fontes).filter((f) => (f.tipo === 'subsidio_ferias' || f.tipo === 'subsidio_natal') && !f.duodecimos && f.meses.includes(numMes(mes)))
+
+/** Um extra que a pessoa decidiu usar no próprio mês. Na Folga original, os rendimentos extra na conta principal contam sempre. */
+export const extraParaOMes = (e: Entrada) => !e.previsto && e.carteiraDestino === 'principal' && !ENTRADAS_BASE.includes(e.tipo) && e.tipo !== 'subsidio_refeicao' &&
+  (e.usoExtra ? e.usoExtra === 'mes' : e.tipo === 'extra' || e.tipo === 'outro')
+
 export function resumoMes(doc: Documento, mes: string): ResumoMes {
   const ent = vivos(doc.entradas).filter((e) => e.mesOrcamento === mes)
-  const de = (t: string) => ent.filter((e) => e.tipo === t)
-  const ord = de('ordenado'), sub = de('subsidio_refeicao')
-  const ordenado = ord.length ? soma(ord, (e) => e.valorLiquido) : ordenadoLiquido(doc.config)
-  const cartao = sub.length ? soma(sub, (e) => e.valorLiquido) : cartaoMensal(doc.config)
+  const ord = ent.filter((e) => ENTRADAS_BASE.includes(e.tipo)), sub = ent.filter((e) => e.tipo === 'subsidio_refeicao')
+  const prev = rendimentoPrevisto(doc, mes)
+  const ordenado = ord.length ? soma(ord, (e) => e.valorLiquido) : prev.base
+  const cartao = sub.length ? soma(sub, (e) => e.valorLiquido) : prev.cartao
   const pag = pagamentosDoMes(doc, mes)
   const planeadas = soma(pag.filter((p) => !p.regular.dividaId), (p) => p.valor)
   const prestacoes = soma(pag.filter((p) => p.regular.dividaId), (p) => p.valor)
@@ -119,10 +145,10 @@ export function resumoMes(doc: Documento, mes: string): ResumoMes {
   const coberto = arred(
     soma(vivos(doc.comissoes).filter((c) => c.cobertura?.mes === mes), (c) => c.cobertura!.valor) +
     soma(vivos(doc.transferencias).filter((t) => t.mesCoberto === mes), (t) => t.valor) +
-    soma(ent.filter((e) => (e.tipo === 'extra' || e.tipo === 'outro') && e.carteiraDestino === 'principal' && !e.previsto), (e) => e.valorLiquido))
+    soma(ent.filter(extraParaOMes), (e) => e.valorLiquido))
   return {
     mes, ordenado, cartao, planeadas, reais, prestacoes, folga, folgaReal, coberto,
-    rendimentoEstimado: !ord.length || !sub.length || [...ord, ...sub].some((e) => e.previsto),
+    rendimentoEstimado: !ord.length || (!sub.length && prev.cartao > 0) || [...ord, ...sub].some((e) => e.previsto),
     defice: folga < 0 ? Math.max(0, arred(-folga - coberto)) : 0,
   }
 }
@@ -154,7 +180,7 @@ export function projetarPlano(doc: Documento, comissao: number, meses = 12, semE
   const inicio = doc.config.mesInicio
   return projetar({
     inicio, meses, comissao, semExtra, regras: doc.regras,
-    rendimento: () => ordenadoLiquido(doc.config) + cartaoMensal(doc.config),
+    rendimento: (m) => { const p = rendimentoPrevisto(doc, m); return p.base + p.cartao },
     despesas: (m) => soma(vivos(doc.regulares).filter((r) => !r.dividaId && aplicaNoMes(r, m)), (r) => r.valor),
     dividas: dividasAtivas(doc).map((d) => ({ id: d.id, saldo: d.saldoInicial, prestacao: d.prestacaoMensal, prioridade: d.prioridadeAmortizacao, taxaJuros: d.taxaJuros })),
   })
@@ -175,4 +201,16 @@ export function projetarDeHoje(doc: Documento, hojeIso: string, comissao: number
     despesas: (m) => resumoMes(doc, m).planeadas,
     saldos: { poupanca: s.fundo_emergencia, investido: s.investimento, lazer: s.lazer, reserva: s.reserva_irs },
   })
+}
+
+// ---------- Modo simples ----------
+export interface PodeGastar { valor: number; rendimento: number; extras: number; gasto: number; faltaPagar: number; estimado: boolean }
+/** Quanto se pode gastar até ao fim do mês: o que entrou, menos o que já saiu e o que ainda falta pagar (contas e prestações). */
+export function podeGastar(doc: Documento, mes: string): PodeGastar {
+  const r = resumoMes(doc, mes)
+  const rendimento = arred(r.ordenado + (doc.perfil.modulos.cartaoRefeicao ? r.cartao : 0))
+  const extras = soma(vivos(doc.entradas).filter((e) => e.mesOrcamento === mes && extraParaOMes(e)), (e) => e.valorLiquido)
+  const gasto = soma(despesasDoMes(doc, mes).filter((d) => doOrcamento(d.carteiraOrigem)), (d) => d.valor)
+  const falta = faltaPagar(doc, mes)
+  return { valor: arred(rendimento + extras - gasto - falta), rendimento, extras, gasto, faltaPagar: falta, estimado: r.rendimentoEstimado }
 }
