@@ -155,7 +155,7 @@ function Lembretes() {
 function Privacidade() {
   const n = useNuvem(), ui = useUi()
   return <Seccao titulo="Privacidade">
-    <p className="mb-3 text-tinta2">Os dados ficam neste aparelho e, com conta, num servidor Supabase na União Europeia (Irlanda). Só os vê quem autorizar em Família. A cópia de segurança, mais acima, exporta tudo.</p>
+    <p className="mb-3 text-tinta2">Os dados ficam neste aparelho e, com conta, num servidor Supabase na União Europeia (Irlanda). Só os vê quem autorizar em Família. A cópia de segurança, mais acima, exporta tudo. <a className="text-acao underline" href={`${import.meta.env.BASE_URL}privacidade.html`} target="_blank" rel="noreferrer">Ler a política de privacidade</a>.</p>
     <Botao tom="perigo" onClick={async () => {
       if (!(await ui.confirmar({ titulo: n.email ? 'Apagar a conta e todos os dados?' : 'Apagar os dados deste aparelho?', texto: n.email ? 'A conta, os dados na nuvem e as autorizações de família são apagados para sempre. Exporte uma cópia antes, se a quiser guardar.' : 'Tudo o que está neste aparelho é apagado. Exporte uma cópia antes, se a quiser guardar.', botao: 'Apagar tudo', perigo: true }))) return
       try { if (n.email) await apagarConta(); await limparAparelho() } catch (e) { ui.avisar((e as Error).message) }
