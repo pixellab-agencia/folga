@@ -148,7 +148,7 @@ export function DefinicoesSimples({ mudarPin }: { mudarPin: () => void }) {
       <Seccao titulo="Conta">
         {n.email ? <div className="space-y-3"><p>Entrou como {n.email}.</p>
           <Botao tom="secundario" className="w-full" onClick={mudarPin}>Mudar o PIN</Botao>
-          <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste telemóvel, mas deixam de ser guardados na nuvem.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div>
+          <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste telemóvel, mas deixam de ser guardados na nuvem. Se entrar outra pessoa aqui, os seus dados saem do telemóvel e ficam só na sua conta.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div>
           : <Conta />}
       </Seccao>
       <Botao grande tom="secundario" className="w-full" onClick={() => ir('inicio')}>Voltar ao início</Botao>
