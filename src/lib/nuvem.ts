@@ -1,6 +1,7 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
-import { chaveAtual, definirDoc, lerContaAlheia, lerDoc, quandoAlterar, type Nivel } from './armazem'
+import { chaveAtual, definirDoc, definirDonoLocal, esquecerDadosLocais, lerContaAlheia, lerDoc, lerDonoLocal, quandoAlterar, type Nivel } from './armazem'
+import { removerPin } from './pin'
 import { fundirDocumentos, validarCopia } from './fusao'
 import { NUVEM_CHAVE, NUVEM_URL } from '../nuvem.config'
 
@@ -70,6 +71,13 @@ async function executar() {
       if (error) throw error
       if (!mesma()) return
       const remoto = data ? validarCopia(data.dados) : null
+      if (!outra) {
+        // Os dados deste aparelho são de outra conta (alguém saiu e entrou outra pessoa): não se juntam.
+        const dono = lerDonoLocal(), eu = sessao!.user.id
+        if (dono && dono !== eu) { await esquecerDadosLocais(); removerPin() }
+        if (dono !== eu) definirDonoLocal(eu)
+        if (!mesma()) return
+      }
       const local = lerDoc()
       const junto = local && remoto ? fundirDocumentos(local, remoto) : local ?? remoto
       if (junto && junto !== local && JSON.stringify(junto) !== JSON.stringify(local)) await definirDoc(junto, false)

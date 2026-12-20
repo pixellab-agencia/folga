@@ -88,6 +88,17 @@ export const gravarConfig = (c: Partial<Documento['config']>) => doc && podeConf
 export const gravarPerfil = (p: Partial<Documento['perfil']>) => doc && podeConfigurar() && definirDoc({ ...doc, perfil: { ...doc.perfil, ...p, upd: Date.now() } })
 export const gravarRegras = (r: Omit<Documento['regras'], 'upd'>) => doc && podeConfigurar() && definirDoc({ ...doc, regras: { ...r, upd: Date.now() } })
 
+/** Dona dos dados guardados neste aparelho. Se entrar outra conta, os dados da anterior não se misturam com os dela. */
+const DONO = 'folga.donoLocal'
+export const lerDonoLocal = () => localStorage.getItem(DONO)
+export const definirDonoLocal = (id: string) => localStorage.setItem(DONO, id)
+/** Tira deste aparelho os dados da conta anterior (já estão guardados na nuvem dessa conta). */
+export async function esquecerDadosLocais() {
+  await base.dados.clear()
+  alheia = null; chave = 'atual'; doc = null
+  ouvintesConta.forEach((f) => f()); avisar()
+}
+
 export async function limparAparelho() {
   await base.delete()
   for (const k of Object.keys(localStorage)) if (k.startsWith('folga.') || k.startsWith('sb-')) localStorage.removeItem(k)
