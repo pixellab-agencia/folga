@@ -2,15 +2,34 @@
 // - { tipo: 'lembretes' }: chamada de hora a hora pelo pg_cron, com o cabeçalho x-folga-cron.
 // - { tipo: 'pedido', id }: chamada pela app quando alguém pede ajuda; avisa quem a ajuda.
 // - { tipo: 'teste' }: chamada pela app para experimentar as notificações no próprio telemóvel.
-// Segredos: VAPID_PUBLICA, VAPID_PRIVADA, VAPID_CONTACTO (mailto:...), FOLGA_CRON.
+// - { tipo: 'chave' }: devolve a chave pública das notificações, para a app subscrever.
+// As chaves VAPID e o segredo do cron ficam na tabela folga_segredos, que só a própria função lê.
+// Na primeira chamada, a função cria as chaves VAPID sozinhas. VAPID_CONTACTO (mailto:...) é opcional.
 // Publicar com: supabase functions deploy avisar --no-verify-jwt (a função verifica ela própria quem chama).
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
 import { emLisboa, notificacoes, type DocLembretes, type Notificacao } from '../_shared/lembretes.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
-webpush.setVapidDetails(env('VAPID_CONTACTO') || 'mailto:folga@example.invalid', env('VAPID_PUBLICA'), env('VAPID_PRIVADA'))
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'))
+
+let segredos: Record<string, string> | null = null
+async function lerSegredos() {
+  if (segredos) return segredos
+  const { data, error } = await admin.from('folga_segredos').select('nome, valor')
+  if (error) throw new Error(`segredos: ${error.message}`)
+  const s = Object.fromEntries((data ?? []).map((x) => [x.nome, x.valor])) as Record<string, string>
+  if (!s.vapid_publica || !s.vapid_privada) {
+    const k = webpush.generateVAPIDKeys()
+    const { error: e1 } = await admin.from('folga_segredos').upsert([{ nome: 'vapid_publica', valor: k.publicKey }, { nome: 'vapid_privada', valor: k.privateKey }], { onConflict: 'nome', ignoreDuplicates: true })
+    if (e1) throw new Error(`segredos: ${e1.message}`)
+    const { data: d2 } = await admin.from('folga_segredos').select('nome, valor')
+    Object.assign(s, Object.fromEntries((d2 ?? []).map((x) => [x.nome, x.valor])))
+  }
+  webpush.setVapidDetails(env('VAPID_CONTACTO') || 'mailto:folga@example.invalid', s.vapid_publica, s.vapid_privada)
+  segredos = s
+  return s
+}
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
@@ -38,13 +57,15 @@ async function quemChama(req: Request) {
   return data.user?.id ?? null
 }
 
-Deno.serve(async (req) => {
+async function atender(req: Request) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return resposta({ erro: 'Use POST.' }, 405)
   const corpo = await req.json().catch(() => ({})) as { tipo?: string; id?: string }
+  const seg = await lerSegredos()
+  if (corpo.tipo === 'chave') return resposta({ chave: seg.vapid_publica })
 
   if (corpo.tipo === 'lembretes') {
-    if (!env('FOLGA_CRON') || req.headers.get('x-folga-cron') !== env('FOLGA_CRON')) return resposta({ erro: 'Sem autorização.' }, 401)
+    if (!seg.cron || req.headers.get('x-folga-cron') !== seg.cron) return resposta({ erro: 'Sem autorização.' }, 401)
     const agora = emLisboa(new Date())
     const { data, error } = await admin.from('documentos').select('user_id, dados')
     if (error) return resposta({ erro: error.message }, 500)
@@ -73,4 +94,9 @@ Deno.serve(async (req) => {
     return resposta({ enviadas })
   }
   return resposta({ erro: 'Pedido desconhecido.' }, 400)
+}
+
+Deno.serve(async (req) => {
+  try { return await atender(req) }
+  catch (e) { console.error('avisar', e); return resposta({ erro: 'Erro interno.', detalhe: String((e as Error)?.message ?? e).slice(0, 300) }, 500) }
 })

@@ -1,7 +1,6 @@
 /** Notificações no telemóvel (web push) e instalação no ecrã principal. */
 import { useSyncExternalStore } from 'react'
-import { VAPID_PUBLICA } from '../nuvem.config'
-import { guardarSubscricao } from './nuvem'
+import { chaveNotificacoes, guardarSubscricao } from './nuvem'
 
 export const notificacoesSuportadas = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 export const permissao = (): NotificationPermission | 'sem_suporte' => (notificacoesSuportadas() ? Notification.permission : 'sem_suporte')
@@ -18,7 +17,7 @@ export async function ativarNotificacoes(): Promise<string | null> {
   if (p !== 'granted') return 'As notificações ficaram bloqueadas. Para as ligar: toque no cadeado ao lado do endereço, depois em Notificações e em Permitir.'
   try {
     const reg = await navigator.serviceWorker.ready
-    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: paraBytes(VAPID_PUBLICA) }))
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: paraBytes(await chaveNotificacoes()) }))
     await guardarSubscricao(sub)
     return null
   } catch (e) {

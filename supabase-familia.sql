@@ -161,13 +161,24 @@ drop policy if exists "hook de registo" on public.convites;
 create policy "hook de registo" on public.convites for select to supabase_auth_admin using (true);
 
 -- ---------- Lembretes de hora a hora ----------
--- Precisa das extensões pg_cron e pg_net (Database > Extensions) e de um segredo no Vault com o nome folga_cron,
--- igual ao segredo FOLGA_CRON da função «avisar».
--- select vault.create_secret('<o mesmo valor de FOLGA_CRON>', 'folga_cron');
--- select cron.schedule('folga-lembretes', '0 * * * *', $$
---   select net.http_post(
---     url := 'https://dlefgvnwhxrkocjnmahi.supabase.co/functions/v1/avisar',
---     headers := jsonb_build_object('Content-Type', 'application/json',
---       'x-folga-cron', (select decrypted_secret from vault.decrypted_secrets where name = 'folga_cron')),
---     body := '{"tipo":"lembretes"}'::jsonb)
--- $$);
+-- Segredos que só a função «avisar» lê (com a chave de serviço). As chaves VAPID são criadas pela função na primeira chamada.
+create table if not exists public.folga_segredos (nome text primary key, valor text not null);
+alter table public.folga_segredos enable row level security;
+revoke all on public.folga_segredos from anon, authenticated;
+-- A função «avisar» usa o papel service_role: os projetos novos não lhe dão acesso automático às tabelas novas.
+grant select, insert on public.folga_segredos to service_role;
+grant select on public.documentos, public.ajudantes, public.pedidos_ajuda to service_role;
+grant select, delete on public.subscricoes_push to service_role;
+insert into public.folga_segredos values ('cron', encode(extensions.gen_random_bytes(32), 'hex')) on conflict (nome) do nothing;
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.unschedule('folga-lembretes') where exists (select 1 from cron.job where jobname = 'folga-lembretes');
+select cron.schedule('folga-lembretes', '0 * * * *', $cron$
+  select net.http_post(
+    url := 'https://dlefgvnwhxrkocjnmahi.supabase.co/functions/v1/avisar',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-folga-cron', (select valor from public.folga_segredos where nome = 'cron')),
+    body := '{"tipo":"lembretes"}'::jsonb,
+    timeout_milliseconds := 30000)
+$cron$);

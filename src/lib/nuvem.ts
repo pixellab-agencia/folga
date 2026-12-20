@@ -163,6 +163,13 @@ export async function apagarConta() {
   ok(await c().rpc('apagar_conta'))
   await sair()
 }
+/** Chave pública das notificações (VAPID). Fica no servidor, que a cria na primeira vez. */
+export async function chaveNotificacoes(): Promise<string> {
+  const r = await c().functions.invoke('avisar', { body: { tipo: 'chave' } })
+  const k = (r.data as { chave?: string } | null)?.chave
+  if (r.error || !k) throw new Error('o servidor das notificações ainda não está pronto')
+  return k
+}
 /** Envia uma notificação de experiência para os aparelhos desta conta. Devolve quantas saíram. */
 export async function experimentarNotificacao(): Promise<number> {
   const r = await c().functions.invoke('avisar', { body: { tipo: 'teste' } })
