@@ -4,7 +4,7 @@ import { Delete } from 'lucide-react'
 import { definirDoc, lerDoc, limparAparelho } from '../lib/armazem'
 import { hoje, mesDe } from '../lib/formato'
 import { substituirPor, validarCopia } from '../lib/fusao'
-import { entrar, entrarComGoogle, nuvemConfigurada, useNuvem, verConvite, type InfoConvite } from '../lib/nuvem'
+import { confirmarCodigo, entrar, entrarComGoogle, nuvemConfigurada, pedirCodigo, useNuvem, verConvite, type InfoConvite } from '../lib/nuvem'
 import { documentoNovo } from '../lib/padroes'
 import { definirPin, esperaPin, verificarPin } from '../lib/pin'
 import { Aviso, Botao, CampoTexto, Formulario, useUi } from '../ui/base'
@@ -21,6 +21,32 @@ export function BotaoGoogle({ texto = 'Entrar com Google' }: { texto?: string })
       {espera ? 'A abrir o Google…' : texto}</Botao>
     {erro && <p role="alert" className="mt-2 text-sai">{erro}</p>}
   </div>
+}
+
+/** Entrar com um código enviado por e-mail, para quem não tem conta Google. Sem palavra-passe. */
+export function EntrarComCodigo() {
+  const [email, setEmail] = useState(''), [codigo, setCodigo] = useState(''), [enviado, setEnviado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false)
+  const pedir = async () => {
+    if (espera) return
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreva o seu e-mail.')
+    setErro(null); setEspera(true)
+    try { await pedirCodigo(email); setEnviado(true); setCodigo('') } catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
+  }
+  if (!enviado) return <Formulario texto={espera ? 'A enviar…' : 'Enviar código'} enviar={pedir}>
+    <CampoTexto rotulo="O seu e-mail" tipo="email" valor={email} mudar={setEmail} autoComplete="email" erro={erro}
+      ajuda="Enviamos um código para este e-mail. Não precisa de palavra-passe." />
+  </Formulario>
+  return <Formulario texto={espera ? 'A confirmar…' : 'Entrar'} enviar={async () => {
+    if (espera) return
+    if (codigo.replace(/\D/g, '').length < 6) return setErro('Escreva o código que recebeu no e-mail.')
+    setErro(null); setEspera(true)
+    try { await confirmarCodigo(email, codigo) } catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
+  }} extra={<Botao tom="texto" onClick={() => void pedir()} disabled={espera}>Enviar outro código</Botao>}>
+    <p>Enviámos um código para <strong className="break-all">{email}</strong>. Pode demorar um minuto; veja também no spam.</p>
+    <CampoTexto rotulo="Código" valor={codigo} mudar={setCodigo} autoComplete="one-time-code" erro={erro} autoFocus />
+    <button type="button" className="min-h-11 font-semibold text-acao" onClick={() => { setEnviado(false); setErro(null) }}>Mudar o e-mail</button>
+  </Formulario>
 }
 
 export function Conta({ aoEntrar }: { aoEntrar?: () => void }) {
@@ -79,7 +105,9 @@ export function BoasVindas() {
           : <><p>Entraste como {n.email}. Ainda não há dados guardados nesta conta.</p><Botao grande className="w-full" onClick={criar}>Começar a configurar</Botao><BotaoImportar>Importar ficheiro de dados</BotaoImportar></>}
       </div>
       : <div className="space-y-6">
-        {nuvemConfigurada && <><BotaoGoogle /><details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com e-mail e palavra-passe</summary><div className="pt-3"><Conta /></div></details></>}
+        {nuvemConfigurada && <><BotaoGoogle />
+          <details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com código por e-mail</summary><div className="pt-3"><EntrarComCodigo /></div></details>
+          <details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com e-mail e palavra-passe</summary><div className="pt-3"><Conta /></div></details></>}
         <div className={nuvemConfigurada ? 'border-t border-linha pt-5' : ''}>
           <p className="mb-3 text-tinta2">{nuvemConfigurada ? 'Também podes usar só neste aparelho, sem conta.' : 'Os dados ficam guardados neste aparelho.'}</p>
           <div className="space-y-2"><BotaoImportar>Importar ficheiro de dados</BotaoImportar><Botao tom="texto" onClick={criar}>Começar do zero</Botao></div>
@@ -94,13 +122,15 @@ function BoasVindasConvite({ codigo, erro }: { codigo: string; erro: string | nu
   useEffect(() => { void verConvite(codigo).then(setInfo) }, [codigo])
   return <Moldura>
     <Marca /><h1 className="mt-5 text-4xl">{info ? `${info.ajudante} enviou-lhe um convite para a Folga` : 'Convite para a Folga'}</h1>
-    <p className="mt-3 mb-8 text-lg text-tinta2">A Folga mostra quanto pode gastar até ao fim do mês, já com as contas e o crédito tirados. Para começar, entre com a conta Google deste telemóvel: não precisa de palavra-passe nova.</p>
+    <p className="mt-3 mb-8 text-lg text-tinta2">A Folga mostra quanto pode gastar até ao fim do mês, já com as contas e o crédito tirados. Para começar, entre com a conta Google deste telemóvel, ou com um código enviado para o seu e-mail. Não precisa de palavra-passe nova.</p>
     {erro && <div className="mb-6"><Aviso>{erro}</Aviso></div>}
     {info === undefined ? <p>A abrir o convite…</p>
       : info && !info.valido ? <Aviso>Este convite já foi usado ou expirou. Peça um link novo a {info.ajudante}. Se já criou a conta, entre com o Google na mesma.</Aviso>
       : info === null ? <Aviso>Não encontrei este convite. Confirme que abriu o link completo, ou peça um novo.</Aviso> : null}
     <div className="mt-6 space-y-4"><BotaoGoogle texto="Entrar com Google" />
-      <p className="text-sm text-tinta2">Use a conta Google com o e-mail para onde foi feito o convite. {info?.ajudante ? `${info.ajudante} só vê os seus dados se o autorizar.` : ''}</p></div>
+      <p className="text-sm text-tinta2">Use a conta Google com o e-mail para onde foi feito o convite. {info?.ajudante ? `${info.ajudante} só vê os seus dados se o autorizar.` : ''}</p>
+      <details className="border-t border-linha pt-4"><summary className="min-h-11 py-2 font-semibold text-acao">Não tem conta Google? Entrar com o e-mail</summary>
+        <div className="pt-3"><EntrarComCodigo /></div></details></div>
   </Moldura>
 }
 
