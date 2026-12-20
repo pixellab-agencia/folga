@@ -21,11 +21,25 @@ const traduzir = (m: string) =>
   : /not confirmed/i.test(m) ? 'Falta confirmar o email. Abre a mensagem que recebeste e carrega no link.'
   : /fetch|network/i.test(m) ? 'Sem ligação à internet. Tenta outra vez quando tiveres rede.'
   : /convite/i.test(m) ? m
+  : /expired|invalid.*(otp|token)|token.*(expired|invalid)/i.test(m) ? 'Esse código não está certo ou já passou o prazo. Peça um código novo.'
+  : /rate limit|security purposes|too many/i.test(m) ? 'Já pediu um código há pouco. Espere um minuto e tente outra vez.'
   : /row-level security|permission denied/i.test(m) ? 'Não tem autorização para alterar esta conta.'
   : `Não foi possível concluir: ${m}`
 
 export async function entrar(email: string, senha: string) {
   const { error } = await cliente!.auth.signInWithPassword({ email, password: senha })
+  if (error) throw new Error(traduzir(error.message))
+}
+/**
+ * Entrar sem Google e sem palavra-passe: a Folga envia um código para o e-mail e a pessoa escreve-o.
+ * Quem ainda não tem conta só a consegue criar se houver um convite para esse e-mail (hook so_com_convite).
+ */
+export async function pedirCodigo(email: string) {
+  const { error } = await cliente!.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } })
+  if (error) throw new Error(traduzir(error.message))
+}
+export async function confirmarCodigo(email: string, codigo: string) {
+  const { error } = await cliente!.auth.verifyOtp({ email: email.trim().toLowerCase(), token: codigo.replace(/\D/g, ''), type: 'email' })
   if (error) throw new Error(traduzir(error.message))
 }
 /** Entrar com a conta Google do telemóvel: sem palavra-passe nova e sem e-mail para confirmar. */
