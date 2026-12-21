@@ -8,6 +8,8 @@ import type { Categoria, Comissao, Despesa, Divida, Entrada, Frequencia, Regular
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, Caixa, CampoEuros, CampoTexto, Escolha, Formulario, Segmentos, useUi } from './base'
 import { EditorDivisao, useDivisao } from './divisao'
+import { ParaOndeVai } from './destino'
+import { NOME_ENTRADA } from '../lib/acoes'
 
 const CARTEIRAS = Object.entries(NOMES_CARTEIRA) as [TipoCarteira, string][]
 export const CATS = (Object.entries(CATEGORIAS) as [Categoria, string][]).filter(([k]) => k !== 'dividas')
@@ -56,7 +58,7 @@ export function FormDespesa({ fechar, editar }: { fechar: () => void; editar?: D
 }
 
 const TIPOS: [TipoEntrada, string][] = [['ordenado', 'Ordenado'], ['subsidio_refeicao', 'Subsídio de refeição'], ['extra', 'Rendimento extra'], ['outro', 'Outro']]
-export const NOME_TIPO = Object.fromEntries(TIPOS) as Record<TipoEntrada, string>
+export const NOME_TIPO = { ...NOME_ENTRADA, ...Object.fromEntries(TIPOS) } as Record<TipoEntrada, string>
 const PROJETOS: [string, string][] = [['limpeza', 'Limpeza'], ['glovo', 'Sobremesas na Glovo'], ['outro', 'Outro']]
 export const NOME_PROJETO = Object.fromEntries(PROJETOS) as Record<string, string>
 /** O ordenado recebido no fim do mês paga o mês seguinte. Se chegar atrasado, nos primeiros dias, paga o próprio mês. */
@@ -116,7 +118,7 @@ export function FormOrdenado({ fechar, mes }: { fechar: () => void; mes: string 
     await gravar('entradas', { ...o0, id: o0?.id ?? novoId(), tipo: 'ordenado', data, valorLiquido: vo, carteiraDestino: 'principal', mesOrcamento: mes, descricao: `Ordenado de ${nome}`, previsto: undefined })
     await gravar('entradas', { ...s0, id: s0?.id ?? novoId(), tipo: 'subsidio_refeicao', data, valorLiquido: vs, carteiraDestino: 'cartao_refeicao', mesOrcamento: mes, descricao: `Cartão refeição de ${nome}`, previsto: undefined })
     ui.avisar('Ordenado registado'); fechar()
-    if (resumoMes(lerDoc()!, mes).folga > 0) ui.abrir(`Dividir a folga de ${nomeMes(mes, false)}`, (f) => <DividirFolga mes={mes} fechar={f} />)
+    ui.abrir(`Para onde vai o ordenado de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
   }}>
     <p className="text-tinta2">Este dinheiro paga {nomeMes(mes)}.</p>
     <CampoEuros rotulo="Ordenado líquido recebido" valor={ord} mudar={setOrd} autoFocus erro={tentou && vo === null ? ERRO_VALOR : null} />

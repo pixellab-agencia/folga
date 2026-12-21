@@ -3,10 +3,21 @@ export interface Registo { id: string; upd: number; apagado?: boolean }
 
 export type TipoCarteira = 'principal' | 'cartao_refeicao' | 'fundo_emergencia' | 'investimento' | 'lazer' | 'reserva_irs'
 /** O id de cada carteira é o seu tipo: só existe uma de cada. */
-export interface Carteira extends Registo { id: TipoCarteira; nome: string; saldoInicial: number }
+export type PeriodoJuros = 'mensal' | 'trimestral' | 'semestral' | 'anual'
+/** Conta poupança com juros: a app estima quanto rende e lembra quando os juros devem entrar. */
+export interface Juros {
+  /** Taxa anual bruta, em %. */
+  taxaAnual: number
+  periodicidade: PeriodoJuros
+  /** IRS retido pelo banco, em % (em Portugal, 28%). */
+  retencao: number
+  /** Próxima data (AAAA-MM-DD) em que o banco paga os juros. */
+  proximo: string
+}
+export interface Carteira extends Registo { id: TipoCarteira; nome: string; saldoInicial: number; juros?: Juros }
 
 export type TipoEntrada = 'ordenado' | 'extra' | 'subsidio_refeicao' | 'outro'
-  | 'subsidio_ferias' | 'subsidio_natal' | 'horas_extra' | 'comissao' | 'premio' | 'pensao' | 'recibos_verdes'
+  | 'subsidio_ferias' | 'subsidio_natal' | 'horas_extra' | 'comissao' | 'premio' | 'pensao' | 'recibos_verdes' | 'juros'
 /** Rendimentos que pagam o mês. Os outros são extras: entram à parte e não mudam o previsto. */
 export const ENTRADAS_BASE: TipoEntrada[] = ['ordenado', 'pensao', 'recibos_verdes']
 /** O que fazer com um extra: guardar, pagar crédito mais depressa ou usar este mês. */

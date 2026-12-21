@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { gravarPerfil, useDoc } from '../lib/armazem'
-import { NOME_ENTRADA, registarRecebido, tipoBase } from '../lib/acoes'
+import { mesQuePaga, NOME_ENTRADA, registarRecebido, tipoBase } from '../lib/acoes'
 import { ativarNotificacoes, permissao } from '../lib/avisos'
 import { rendimentoPrevisto, subsidiosDoMes, vivos } from '../lib/estado'
 import { eur, hoje, lerValor, nomeMes, paraCampo } from '../lib/formato'
@@ -9,6 +9,7 @@ import { perguntaOrdenado } from '../lib/lembretes'
 import { experimentarNotificacao, useNuvem } from '../lib/nuvem'
 import type { Lembrete } from '../lib/tipos'
 import { Botao, Caixa, CampoEuros, Dias, Escolha, useUi } from './base'
+import { ParaOndeVai } from './destino'
 
 const HORAS: [string, string][] = Array.from({ length: 16 }, (_, i) => { const h = `${String(i + 7).padStart(2, '0')}:00`; return [h, h] })
 const AVISOS: [string, string][] = [['-1', 'Não avisar'], ['0', 'No próprio dia'], ['1', 'Na véspera'], ['2', '2 dias antes'], ['3', '3 dias antes']]
@@ -63,7 +64,11 @@ export function PerguntaOrdenado() {
   const [adiado, setAdiado] = useState(() => sessionStorage.getItem('folga.adiado') === hoje())
   if (!mes || adiado) return null
   const tipo = tipoBase(doc), previsto = rendimentoPrevisto(doc, mes).base
-  const registar = async (v: number) => { await registarRecebido(tipo, v); ui.avisar(`${NOME_ENTRADA[tipo]} registado`) }
+  const registar = async (v: number) => {
+    await registarRecebido(tipo, v); ui.avisar(`${NOME_ENTRADA[tipo]} registado`)
+    const pago = mesQuePaga(tipo, hoje())
+    ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : tipo === 'ordenado' ? 'o ordenado' : 'o dinheiro'} de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />)
+  }
   return <section className="rounded-3xl border-2 border-acao bg-folha p-5" aria-live="polite">
     <h2 className="text-xl">Já recebeu {tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de {nomeMes(mes, false)}?</h2>
     {previsto > 0 && <p className="mt-1 text-tinta2">Previsto: {eur(previsto)}</p>}

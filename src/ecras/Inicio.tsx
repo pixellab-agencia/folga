@@ -9,6 +9,7 @@ import type { Documento, TipoCarteira } from '../lib/tipos'
 import { Barra, Botao, COR, LegendaDivisao, Pagina, Seccao, Tira, useUi, Vazio } from '../ui/base'
 import { Conta, DividirFolga, FormOrdenado, FormTransferencia } from '../ui/formularios'
 import { AvisoSubsidio, PerguntaOrdenado } from '../ui/lembretes'
+import { AvisoJuros, ResumoJuros } from '../ui/juros'
 import { podeGastar } from '../lib/estado'
 import { diasNoMes } from '../lib/formato'
 import { ir } from '../ui/rota'
@@ -71,6 +72,7 @@ export default function Inicio() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
       <div className="min-w-0 space-y-6">
         <PerguntaOrdenado />
+        <AvisoJuros />
         <AvisoSubsidio mes={mes} />
         {doc.perfil.modulos.divisao ? <FolgaDoMes doc={doc} r={r} /> : <PodeGastar doc={doc} mes={mes} />}
         {doc.perfil.modulos.comissoes && <Botao grande className="w-full" onClick={() => ir('comissao')}><Coins className="size-6" />Registar comissão</Botao>}
@@ -92,11 +94,12 @@ export default function Inicio() {
           <ul className="divide-y divide-linha">{(Object.keys(NOMES_CARTEIRA) as TipoCarteira[]).map((k) => {
             const I = IconeCarteira[k]
             return <li key={k} className="py-3"><div className="flex items-center gap-3"><I className="size-5 shrink-0" style={{ color: COR_CARTEIRA[k] }} aria-hidden /><span className="flex-1">{NOMES_CARTEIRA[k]}</span><strong className={`font-semibold ${s[k] < 0 ? 'text-sai' : ''}`}>{eur(s[k])}</strong></div>
+              <div className="pl-8"><ResumoJuros doc={doc} k={k} /></div>
               {k === 'fundo_emergencia' && meta > 0 && <div className="mt-2 pl-8"><Barra valor={s[k]} max={meta} cor={COR('poupanca')} rotulo="Progresso do fundo de emergência" /><p className="mt-1 text-sm text-tinta2">{pct(Math.min(100, Math.max(0, Math.round((s[k] / meta) * 100))))} da meta de {eur(meta)}</p></div>}
             </li>
           })}</ul>
         </Seccao>}
-        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheu guardar.</p></Seccao>}
+        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheu guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">
