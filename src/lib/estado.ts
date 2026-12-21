@@ -1,5 +1,5 @@
 /** Tudo o que a app mostra é derivado dos registos. Nenhum saldo é guardado, por isso apagar um registo desfaz o seu efeito. */
-import { calcularFase, calcularFolga, cartaoMensal, ordenadoLiquido, prestacaoDe, projetar, somaDivisao, type DividaCalc } from './calculo'
+import { calcularFase, calcularFolga, cartaoMensal, ordenadoLiquido, prestacaoDe, projetar, simularAporte, somaDivisao, type DividaCalc } from './calculo'
 import { arred, diaDoMes, difMeses, mesDe, somaMeses } from './formato'
 import { ENTRADAS_BASE, type Categoria, type Destino, type Divida, type Documento, type Entrada, type Fonte, type Regular, type TipoCarteira } from './tipos'
 
@@ -218,6 +218,26 @@ export function projetarDeHoje(doc: Documento, hojeIso: string, comissao: number
     despesas: (m) => resumoMes(doc, m).planeadas,
     saldos: { poupanca: s.fundo_emergencia, investido: s.investimento, lazer: s.lazer, reserva: s.reserva_irs },
   })
+}
+
+/** Cenário de quem põe `aporte` de lado por mês, a partir dos saldos de hoje. */
+export function simularDeHoje(doc: Documento, hojeIso: string, aporte: number, pctDividas: number, meses: number) {
+  const corrente = mesCorrente(doc, hojeIso)
+  const fechado = vivos(doc.fechos).some((f) => f.mes === corrente)
+  const inicio = fechado ? somaMeses(corrente, 1) : corrente
+  const s = saldosCarteiras(doc)
+  const jaPagas: Record<string, number> = {}
+  for (const d of dividasAtivas(doc)) { const p = prestacaoPaga(doc, d.id, inicio); if (p) jaPagas[d.id] = p.valor }
+  return simularAporte({
+    inicio, meses, aporte, pctDividas, jaPagas,
+    dividas: fechado ? disponiveisParaAmortizar(doc, corrente) : dividasCalc(doc),
+    poupado: Math.max(0, s.fundo_emergencia) + Math.max(0, s.investimento),
+  })
+}
+/** O que sobra num mês normal, depois das contas e das prestações: média dos próximos 12 meses. */
+export function sobraMedia(doc: Documento, hojeIso: string) {
+  const l = projetarDeHoje(doc, hojeIso, 0, 12, true)
+  return l.length ? soma(l, (x) => Math.max(0, x.folga)) / l.length : 0
 }
 
 // ---------- Modo simples ----------

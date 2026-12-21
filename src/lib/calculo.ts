@@ -119,3 +119,45 @@ export function projetar(p: ParametrosProjecao): LinhaProjecao[] {
 export const mesDividaZero = (l: LinhaProjecao[]) => l.find((x) => x.divida <= 0.005)?.mes ?? null
 export const mesDaMeta = (l: LinhaProjecao[], meta: number) => l.find((x) => x.poupanca >= meta - 0.005)?.mes ?? null
 export type { Destino }
+
+// ---------- Cenários: quanto se põe de lado por mês ----------
+export interface LinhaAporte { mes: string; divida: number; poupado: number; juros: number }
+export interface ParametrosAporte {
+  inicio: string; meses: number; dividas: DividaCalc[]
+  /** O dinheiro extra posto de lado por mês, além das contas e das prestações normais. */
+  aporte: number
+  /** Parte do aporte que vai para as dívidas, em %. O resto é poupado. */
+  pctDividas: number
+  poupado?: number
+  /** Prestações do primeiro mês que já foram pagas e descontadas no saldo. */
+  jaPagas?: Record<string, number>
+}
+
+/**
+ * Simula mês a mês o dinheiro posto de lado: as prestações normais são pagas, o aporte divide-se entre amortizar e poupar.
+ * Quando uma dívida acaba, a prestação dela junta-se ao aporte. Sem dívidas, tudo é poupado.
+ */
+export function simularAporte(p: ParametrosAporte): LinhaAporte[] {
+  let dividas = p.dividas.map((d) => ({ ...d, saldo: Math.max(0, d.saldo) }))
+  let poupado = p.poupado ?? 0, juros = 0
+  const linhas: LinhaAporte[] = []
+  for (let i = 0; i < p.meses; i++) {
+    const pagas = i === 0 ? p.jaPagas ?? {} : {}
+    if (i > 0) dividas = dividas.map((d) => { const j = d.saldo * (d.taxaJuros ?? 0) / 1200; juros += j; return { ...d, saldo: d.saldo + j } })
+    let livre = 0
+    dividas = dividas.map((d) => {
+      if (d.id in pagas) return d
+      const paga = prestacaoDe(d)
+      livre += Math.max(0, d.prestacao - paga)
+      return { ...d, saldo: d.saldo - paga }
+    })
+    const pote = Math.max(0, p.aporte) + livre
+    const paraDividas = dividas.some((d) => d.saldo > 0.005) ? pote * Math.min(100, Math.max(0, p.pctDividas)) / 100 : 0
+    const { aplicacoes, excedente } = aplicarAmortizacao(paraDividas, dividas, true)
+    for (const a of aplicacoes) dividas = dividas.map((d) => (d.id === a.dividaId ? { ...d, saldo: d.saldo - a.valor } : d))
+    dividas = dividas.map((d) => ({ ...d, saldo: d.saldo < 0.005 ? 0 : d.saldo }))
+    poupado += pote - paraDividas + excedente
+    linhas.push({ mes: somaMeses(p.inicio, i), divida: dividas.reduce((t, d) => t + d.saldo, 0), poupado, juros })
+  }
+  return linhas
+}
