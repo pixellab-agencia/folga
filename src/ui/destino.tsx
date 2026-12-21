@@ -1,0 +1,38 @@
+/** Depois de registar o ordenado: para onde vai o dinheiro do mês, conta a conta, e o que fazer com o que sobra ou falta. */
+import { Check } from 'lucide-react'
+import { useDoc } from '../lib/armazem'
+import { pagamentosDoMes, resumoMes, saldosCarteiras } from '../lib/estado'
+import { arred, dataPT, eur, nomeMes } from '../lib/formato'
+import { NOMES_CARTEIRA } from '../lib/padroes'
+import { Aviso, Botao, useUi } from './base'
+import { DividirFolga, FormTransferencia } from './formularios'
+
+export function ParaOndeVai({ mes, fechar }: { mes: string; fechar: () => void }) {
+  const doc = useDoc(), ui = useUi(), r = resumoMes(doc, mes)
+  const pag = pagamentosDoMes(doc, mes), total = arred(pag.reduce((s, p) => s + p.valor, 0))
+  const entra = arred(r.ordenado + r.cartao), sobra = r.folga
+  const s = saldosCarteiras(doc)
+  const cobrir = (['fundo_emergencia', 'lazer', 'investimento', 'reserva_irs'] as const).find((k) => s[k] > 0)
+  const nome = nomeMes(mes, false)
+  return <div className="space-y-5">
+    <p>Entram <strong>{eur(entra)}</strong>{r.cartao > 0 && ` (${eur(r.ordenado)} de ordenado e ${eur(r.cartao)} de cartão refeição)`} para pagar {nome}.</p>
+    <section>
+      <h3 className="mb-1 text-lg">Contas de {nome}</h3>
+      {pag.length ? <ul className="divide-y divide-linha">{pag.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-2.5">
+        <div className="min-w-0 flex-1"><p className="break-words">{p.regular.nome}</p>
+          <p className="text-sm text-tinta2">{[p.data ? `dia ${dataPT(p.data).slice(0, 5)}` : 'sem dia certo', p.regular.dividaId ? 'prestação' : p.regular.orcamento ? 'limite de gasto' : null].filter(Boolean).join(' · ')}</p></div>
+        {p.pago && <Check className="size-5 shrink-0 text-entra" aria-label="Já pago" />}
+        <strong className="font-semibold whitespace-nowrap">{eur(p.valor)}</strong></li>)}</ul>
+        : <p className="text-tinta2">Não há contas registadas para {nome}.</p>}
+      <div className="mt-1 flex justify-between gap-4 border-t border-linha pt-2 font-bold"><span>Total das contas</span><span className="whitespace-nowrap">{eur(total)}</span></div>
+    </section>
+    {sobra < 0
+      ? <Aviso acao={cobrir && <Botao tom="secundario" onClick={() => { fechar(); ui.abrir(`Cobrir ${nome}`, (f) => <FormTransferencia fechar={f} de={cobrir} valor={Math.min(-sobra, s[cobrir])} mesCoberto={mes} />) }}>Cobrir com {NOMES_CARTEIRA[cobrir]}</Botao>}>
+        O ordenado não chega para todas as contas: faltam <strong>{eur(-sobra)}</strong>. {r.coberto > 0 ? `Já cobriste ${eur(r.coberto)}. ` : ''}Dá para cobrir com comissões, um extra ou outra carteira.</Aviso>
+      : doc.perfil.modulos.divisao && sobra > 0
+        ? <section><h3 className="mb-2 text-lg">Para onde vai a folga de {eur(sobra)}</h3><DividirFolga mes={mes} fechar={fechar} /></section>
+        : <><p className="rounded-2xl bg-suave px-4 py-3">Depois das contas, ficam <strong>{eur(Math.max(0, sobra))}</strong> para o dia a dia.</p>
+          <Botao grande className="w-full" onClick={fechar}>Fechar</Botao></>}
+    {sobra < 0 && <Botao grande tom="secundario" className="w-full" onClick={fechar}>Fechar</Botao>}
+  </div>
+}

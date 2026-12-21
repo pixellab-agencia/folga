@@ -13,6 +13,7 @@ import { FormLembrete, LigarNotificacoes, resumoLembrete } from '../ui/lembretes
 import { AspetoApp } from './Simples'
 import { ir } from '../ui/rota'
 import { NOME_PROJETO, NOME_TIPO } from '../ui/formularios'
+import { SeccaoJuros } from '../ui/juros'
 import { BotaoGoogle, BotaoImportar, Conta, EntrarComCodigo } from './Acesso'
 
 type Coluna = `${'folga' | 'comissoes'}.${'fase1' | 'fase2'}`
@@ -177,6 +178,7 @@ export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
     {!vivos(doc.fontes).length && <Rendimento />}
     {doc.perfil.modulos.divisao && <Regras />}
     {doc.perfil.modulos.carteiras && <SaldosIniciais />}
+    {!alheia && <SeccaoJuros />}
     <Copias />
     {alheia ? <Aviso>Está na conta de {alheia.nome}. A conta e o PIN só se mudam no telemóvel dessa pessoa.</Aviso> : <Privacidade />}
     <Seccao titulo="PIN"><p className="mb-3 text-tinta2">O PIN só vale neste aparelho e é pedido quando abres a app ou voltas passado um minuto.</p><Botao tom="secundario" onClick={mudarPin}>Mudar PIN</Botao></Seccao>

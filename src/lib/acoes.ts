@@ -7,7 +7,7 @@ import type { Categoria, Divida, Documento, TipoEntrada, UsoExtra } from './tipo
 
 export const NOME_ENTRADA: Record<TipoEntrada, string> = {
   ordenado: 'Ordenado', pensao: 'Pensão', recibos_verdes: 'Recibos verdes', subsidio_ferias: 'Subsídio de férias', subsidio_natal: 'Subsídio de Natal',
-  horas_extra: 'Horas extra', comissao: 'Comissão', premio: 'Prémio', subsidio_refeicao: 'Subsídio de refeição', extra: 'Rendimento extra', outro: 'Outro',
+  horas_extra: 'Horas extra', comissao: 'Comissão', premio: 'Prémio', subsidio_refeicao: 'Subsídio de refeição', extra: 'Rendimento extra', outro: 'Outro', juros: 'Juros',
 }
 /** O rendimento principal de cada modelo. */
 export const tipoBase = (doc: Documento): TipoEntrada => (doc.perfil.modelo === 'reformado' ? 'pensao' : doc.perfil.modelo === 'recibos_verdes' ? 'recibos_verdes' : 'ordenado')

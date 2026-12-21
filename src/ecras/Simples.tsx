@@ -2,12 +2,14 @@
 import { useState } from 'react'
 import { ArrowDownLeft, Check, ChevronLeft, Landmark, Minus, Plus, Settings } from 'lucide-react'
 import { gravarPerfil, useDoc } from '../lib/armazem'
-import { GASTOS, marcarPago, mesDoFim, mesesPoupados, NOME_ENTRADA, porPagar, prestacoesEmFalta, registarGasto, registarRecebido, tipoBase } from '../lib/acoes'
+import { GASTOS, marcarPago, mesDoFim, mesQuePaga, mesesPoupados, NOME_ENTRADA, porPagar, prestacoesEmFalta, registarGasto, registarRecebido, tipoBase } from '../lib/acoes'
 import { dividasAtivas, mesCorrente, podeGastar, saldoDivida, saldosCarteiras } from '../lib/estado'
 import { diasNoMes, eur, hoje, lerValor, maiuscula, nomeMes } from '../lib/formato'
 import { sair, useNuvem } from '../lib/nuvem'
 import type { Categoria, TipoEntrada, UsoExtra } from '../lib/tipos'
 import { Botao, CampoEuros, Seccao, useUi } from '../ui/base'
+import { ParaOndeVai } from '../ui/destino'
+import { AvisoJuros, ResumoJuros, SeccaoJuros } from '../ui/juros'
 import { AvisoSubsidio, FormLembrete, LigarNotificacoes, PerguntaOrdenado, resumoLembrete } from '../ui/lembretes'
 import { ir } from '../ui/rota'
 import { Alteracoes, BotaoPedirAjuda, QuemMeAjuda } from './Familia'
@@ -36,8 +38,9 @@ export function InicioSimples() {
         <p className="mt-2 text-sobre-painel2">{p.valor < 0 ? 'Gastou mais do que entrou este mês.' : 'Já tirámos as contas e as prestações que faltam pagar.'}{p.estimado && ' Ainda falta registar o dinheiro deste mês.'}</p>
       </section>
       <PerguntaOrdenado />
+      <AvisoJuros />
       <AvisoSubsidio mes={mes} />
-      {guardado > 0 && <p className="rounded-2xl bg-suave px-5 py-4 text-lg">Guardado à parte: <strong>{eur(guardado)}</strong></p>}
+      {guardado > 0 && <div className="rounded-2xl bg-suave px-5 py-4"><p className="text-lg">Guardado à parte: <strong>{eur(guardado)}</strong></p><ResumoJuros doc={doc} k="fundo_emergencia" /></div>}
       <div className="grid gap-3">
         <Botao grande className="w-full" onClick={() => ir('gastei')}><Minus className="size-6" />Gastei dinheiro</Botao>
         <Botao grande tom="secundario" className="w-full" onClick={() => ir('recebi')}><Plus className="size-6" />Recebi dinheiro</Botao>
@@ -88,6 +91,7 @@ export function Recebi({ fechar }: { fechar?: () => void }) {
     await registarRecebido(tipo!, v!, uso)
     ui.avisar(uso === 'guardar' ? 'Guardado à parte' : uso === 'credito' ? 'Crédito amortizado' : 'Dinheiro registado')
     if (fechar) fechar(); else ir('inicio')
+    if (tipo === base) { const pago = mesQuePaga(tipo, hoje()); ui.abrir(`Para onde vai o dinheiro de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />) }
   }
   const corpo = passo === 'tipo' ? <div className="grid gap-3">{opcoes.map((t) => <Botao key={t} grande tom={t === base ? 'principal' : 'secundario'} className="w-full" onClick={() => { setTipo(t); setPasso('valor') }}><ArrowDownLeft className="size-6" />{NOME_ENTRADA[t]}</Botao>)}</div>
     : passo === 'valor' ? <div className="space-y-5">
@@ -146,6 +150,7 @@ export function DefinicoesSimples({ mudarPin }: { mudarPin: () => void }) {
         {lembretes ? <FormLembrete depois={() => setLembretes(false)} /> : <><p className="mb-3">{maiuscula(resumoLembrete(doc.perfil.lembrete))}.</p><Botao tom="secundario" className="w-full" onClick={() => setLembretes(true)}>Mudar os dias</Botao></>}
         <div className="mt-4"><LigarNotificacoes /></div>
       </Seccao>
+      <SeccaoJuros />
       {n.email && <Seccao titulo="Quem me ajuda"><QuemMeAjuda /></Seccao>}
       <Alteracoes />
       <Seccao titulo="Conta">
