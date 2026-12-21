@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { ArrowLeftRight, Check, Coins, LifeBuoy, PartyPopper, ShieldCheck, TrendingUp, Utensils, Wallet } from 'lucide-react'
 import { useDoc } from '../lib/armazem'
 import { calcularFase, dividir, mesDividaZero } from '../lib/calculo'
-import { disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
+import { carteirasEmUso, disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
 import { dataPT, eur, hoje, maiuscula, mesDe, nomeMes, pct, somaMeses } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Documento, TipoCarteira } from '../lib/tipos'
@@ -82,16 +82,16 @@ export default function Inicio() {
             : <Botao tom="secundario" onClick={() => ui.abrir('Registar ordenado', (f) => <FormOrdenado mes={seguinte} fechar={f} />)}>Registar ordenado</Botao>}
         </div></Seccao>}
         <Seccao titulo="Dívida total" acao={<Botao tom="texto" onClick={() => ir('dividas')}>Ver dívidas</Botao>}>
-          {total <= 0.005 ? <p className="flex items-center gap-2 text-lg"><Check className="size-5 text-entra" />Não tens dívidas. Aplicam-se as regras da fase 2.</p> : <>
+          {total <= 0.005 ? <p className="flex items-center gap-2 text-lg"><Check className="size-5 text-entra" />Não tens dívidas.{doc.perfil.modulos.divisao && ' Aplicam-se as regras da fase 2.'}</p> : <>
             <p className="font-titulo text-3xl font-bold">{eur(total)}</p>
-            <p className="mb-4 text-tinta2">{zero ? `Com o ordenado base, chega a zero em ${nomeMes(zero)}.` : 'Com o ordenado base, não chega a zero nos próximos 12 meses.'}</p>
+            <p className="mb-4 text-tinta2">{`${doc.perfil.modulos.divisao ? 'Com o ordenado base' : 'Só com as prestações'}, ${zero ? `chega a zero em ${nomeMes(zero)}` : 'não chega a zero nos próximos 12 meses'}.`}</p>
             <Suspense fallback={<div className="h-52" />}><GraficoMeses dados={dados} series={[{ chave: 'divida', nome: 'Dívida no fim do mês', cor: COR('amortizar') }]} altura={208} descricao={`Evolução da dívida, de ${eur(dados[0].divida)} até ${zero ? `zero em ${nomeMes(zero)}` : eur(dados[dados.length - 1].divida)}`} /></Suspense>
           </>}
         </Seccao>
       </div>
       <div className="min-w-0 space-y-6">
         {doc.perfil.modulos.carteiras && <Seccao titulo="Carteiras" acao={<Botao tom="texto" onClick={() => ui.abrir('Transferir entre carteiras', (f) => <FormTransferencia fechar={f} />)}><ArrowLeftRight className="size-4" />Transferir</Botao>}>
-          <ul className="divide-y divide-linha">{(Object.keys(NOMES_CARTEIRA) as TipoCarteira[]).map((k) => {
+          <ul className="divide-y divide-linha">{carteirasEmUso(doc).map((k) => {
             const I = IconeCarteira[k]
             return <li key={k} className="py-3"><div className="flex items-center gap-3"><I className="size-5 shrink-0" style={{ color: COR_CARTEIRA[k] }} aria-hidden /><span className="flex-1">{NOMES_CARTEIRA[k]}</span><strong className={`font-semibold ${s[k] < 0 ? 'text-sai' : ''}`}>{eur(s[k])}</strong></div>
               <div className="pl-8"><ResumoJuros doc={doc} k={k} /></div>

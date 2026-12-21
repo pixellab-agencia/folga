@@ -51,7 +51,7 @@ export function PedirAjuda({ fechar }: { fechar: () => void }) {
   const a = f.ajudamMe[0]
   const [texto, setTexto] = useState(''), [nivel, setNivel] = useState<Nivel>(a?.nivel ?? 'configurar')
   const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false)
-  if (!a) return <Vazio>Ainda não tem ninguém para ajudar. Peça a alguém da família que a convide pela Folga.</Vazio>
+  if (!a) return <Vazio>Ainda não tem ninguém para ajudar. Peça a alguém da família que lhe envie um convite pela Folga.</Vazio>
   const primeira = !a.aceite_em
   return <Formulario texto={espera ? 'A enviar…' : primeira ? 'Sim, autorizo e envio' : 'Enviar pedido'} enviar={async () => {
     if (espera) return
@@ -140,7 +140,7 @@ export function QuemMeAjuda() {
     try { if (n) await autorizar(a.ajudante, n); else await retirarAutorizacao(a.ajudante); await recarregarFamilia(); ui.avisar(n ? 'Autorização guardada' : 'Autorização retirada') }
     catch (e) { ui.avisar((e as Error).message) }
   }, [ui])
-  if (!f.ajudamMe.length) return <Vazio>Ninguém a ajuda nesta conta.</Vazio>
+  if (!f.ajudamMe.length) return <Vazio>Ainda ninguém ajuda nesta conta.</Vazio>
   return <ul className="space-y-5">{f.ajudamMe.map((a) => <li key={a.ajudante} className="space-y-2">
     <p className="font-semibold">{a.nome_ajudante} · <span className="font-normal text-tinta2">{nomeNivel(a.nivel)}</span></p>
     {NIVEIS.map(([k, t]) => <Opcao key={k} ativo={a.nivel === k} onClick={() => void mudar(a, k)}>{t}</Opcao>)}

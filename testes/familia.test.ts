@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { podeGastar, rendimentoPrevisto, resumoMes, subsidiosDoMes } from '../src/lib/estado'
+import { carteirasEmUso, grupoEntrada, podeGastar, rendimentoPrevisto, resumoMes, subsidiosDoMes } from '../src/lib/estado'
 import { fundirDocumentos, validarCopia } from '../src/lib/fusao'
 import { mesPerguntado, notificacoes, perguntaOrdenado } from '../src/lib/lembretes'
 import { documentoNovo, documentoVazio, normalizar } from '../src/lib/padroes'
@@ -87,5 +87,40 @@ describe('lembretes', () => {
     expect(notificacoes(d, { ano: 2030, mes: 1, dia: 27, hora: 9 }).map((n) => n.tag)).toEqual(['ordenado-2030-02'])
     expect(notificacoes(d, { ano: 2030, mes: 2, dia: 6, hora: 9 }).map((n) => n.titulo)).toEqual(['Luz daqui a 2 dias'])
     expect(notificacoes(d, { ano: 2030, mes: 11, dia: 15, hora: 9 }).map((n) => n.tag)).toEqual(['subsidio_natal-2030'])
+  })
+})
+
+describe('revisão', () => {
+  it('com cartão refeição, registar o ordenado chega para o mês deixar de estar por registar', () => {
+    const d = mae()
+    d.perfil.modulos.cartaoRefeicao = true
+    d.fontes = [...d.fontes, { id: 'r', upd: 1, tipo: 'subsidio_refeicao', nome: 'Refeição', valor: 150, dia: 28, meses: [], pagaMesSeguinte: true }]
+    expect(podeGastar(d, '2030-02').estimado).toBe(true)
+    d.entradas = [entrada({ valorLiquido: 950, mesOrcamento: '2030-02', data: '2030-01-28' })]
+    const p = podeGastar(d, '2030-02')
+    expect(p.estimado).toBe(false)
+    expect(p.rendimento).toBe(1100)
+  })
+  it('as carteiras mostradas seguem as partes da app que a pessoa usa', () => {
+    const d = mae()
+    d.perfil.modulos = { comissoes: false, carteiras: false, divisao: false, cartaoRefeicao: false }
+    expect(carteirasEmUso(d)).toEqual(['principal'])
+    d.perfil.modulos.cartaoRefeicao = true
+    expect(carteirasEmUso(d)).toEqual(['principal', 'cartao_refeicao'])
+    expect(carteirasEmUso(d, ['lazer'])).toEqual(['principal', 'cartao_refeicao', 'lazer'])
+    expect(carteirasEmUso(normalizar(antigo()))).toHaveLength(6)
+  })
+  it('os filtros das entradas incluem a pensão e os extras novos', () => {
+    expect(['pensao', 'recibos_verdes', 'subsidio_refeicao'].map((t) => grupoEntrada(t as Entrada['tipo']))).toEqual(['ordenado', 'ordenado', 'ordenado'])
+    expect(['horas_extra', 'premio', 'subsidio_natal', 'juros'].map((t) => grupoEntrada(t as Entrada['tipo']))).toEqual(['extra', 'extra', 'extra', 'extra'])
+    expect(grupoEntrada('comissao')).toBe('comissao')
+  })
+  it('a pergunta fecha quando o ordenado chega fora dos dias habituais', () => {
+    const d = mae()
+    d.perfil.lembrete = { ...d.perfil.lembrete, diaInicio: 5, diaFim: 15 }
+    expect(perguntaOrdenado(d, { ano: 2030, mes: 3, dia: 12 })).toBe('2030-03')
+    // A resposta é gravada no mês perguntado (não no seguinte, como faria a regra do dia 10).
+    d.entradas = [entrada({ valorLiquido: 950, mesOrcamento: '2030-03', data: '2030-03-12' })]
+    expect(perguntaOrdenado(d, { ano: 2030, mes: 3, dia: 13 })).toBeNull()
   })
 })

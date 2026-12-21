@@ -1,9 +1,9 @@
 /** Modo simples: um número, poucos botões, letra grande e palavras do dia a dia. */
 import { useState } from 'react'
-import { ArrowDownLeft, Check, ChevronLeft, Landmark, Minus, Plus, Settings } from 'lucide-react'
-import { gravarPerfil, useDoc } from '../lib/armazem'
-import { GASTOS, marcarPago, mesDoFim, mesQuePaga, mesesPoupados, NOME_ENTRADA, porPagar, prestacoesEmFalta, registarGasto, registarRecebido, tipoBase } from '../lib/acoes'
-import { dividasAtivas, mesCorrente, podeGastar, saldoDivida, saldosCarteiras } from '../lib/estado'
+import { ArrowDownLeft, Check, ChevronLeft, Landmark, Undo2, Minus, Plus, Settings } from 'lucide-react'
+import { apagar, gravarPerfil, useDoc } from '../lib/armazem'
+import { apagarRecebido, GASTOS, marcarPago, mesDoFim, mesesPoupados, NOME_ENTRADA, porPagar, prestacoesEmFalta, registarGasto, registarRecebido, tipoBase } from '../lib/acoes'
+import { CATEGORIAS, dividasAtivas, mesCorrente, podeGastar, saldoDivida, saldosCarteiras, vivos } from '../lib/estado'
 import { diasNoMes, eur, hoje, lerValor, maiuscula, nomeMes } from '../lib/formato'
 import { sair, useNuvem } from '../lib/nuvem'
 import type { Categoria, TipoEntrada, UsoExtra } from '../lib/tipos'
@@ -52,10 +52,33 @@ export function InicioSimples() {
         </li>)}</ul> : <p className="flex items-center gap-2"><Check className="size-6 text-entra" />Está tudo pago.</p>}
       </Seccao>
       {dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0) && <Botao grande tom="secundario" className="w-full" onClick={() => ir('credito')}><Landmark className="size-6" />O meu crédito</Botao>}
+      <UltimosRegistos mes={mes} />
       <BotaoPedirAjuda className="w-full" />
       <Botao grande tom="texto" className="w-full" onClick={() => ir('definicoes')}><Settings className="size-6" />Definições</Botao>
     </div>
   </Moldura>
+}
+
+/** O que registou este mês, para corrigir um engano (por exemplo 1240 em vez de 12,40) sem pedir ajuda. */
+function UltimosRegistos({ mes }: { mes: string }) {
+  const doc = useDoc(), ui = useUi()
+  const l = [
+    ...vivos(doc.despesas).filter((d) => (d.mesRegular ?? d.data.slice(0, 7)) === mes).map((d) => ({ id: d.id, upd: d.upd, entra: false, nome: d.descricao || CATEGORIAS[d.categoria], valor: d.valor, data: d.data, pago: !!d.regularId })),
+    ...vivos(doc.entradas).filter((e) => !e.previsto && (e.data.slice(0, 7) === mes || e.mesOrcamento === mes)).map((e) => ({ id: e.id, upd: e.upd, entra: true, nome: e.descricao || NOME_ENTRADA[e.tipo], valor: e.valorLiquido, data: e.data, pago: false })),
+  ].filter((x, i, t) => t.findIndex((y) => y.id === x.id) === i).sort((a, b) => b.upd - a.upd).slice(0, 5)
+  if (!l.length) return null
+  const desfazer = async (x: (typeof l)[number]) => {
+    const texto = x.entra ? 'O dinheiro deixa de contar. Se pagou o crédito com ele, essa amortização também é desfeita.' : x.pago ? 'A conta volta a aparecer em «Falta pagar».' : 'O gasto deixa de contar.'
+    if (!(await ui.confirmar({ titulo: `Apagar «${x.nome}» de ${eur(x.valor)}?`, texto, botao: 'Apagar', perigo: true }))) return
+    await (x.entra ? apagarRecebido(x.id) : apagar('despesas', x.id)); ui.avisar('Apagado')
+  }
+  return <Seccao titulo="O que registou por último">
+    <ul className="divide-y divide-linha">{l.map((x) => <li key={x.id} className="flex items-center gap-3 py-3">
+      <div className="min-w-0 flex-1"><p className="font-semibold">{x.nome}</p><p className="text-tinta2">{x.entra ? 'Recebeu' : x.pago ? 'Pagou' : 'Gastou'} <span className="whitespace-nowrap">{eur(x.valor)}</span></p><p className="text-sm text-tinta2">Dia {Number(x.data.slice(8, 10))}</p></div>
+      <Botao tom="texto" className="shrink-0 !px-1" aria-label={`Apagar ${x.nome}`} onClick={() => void desfazer(x)}><Undo2 className="size-5" />Apagar</Botao>
+    </li>)}</ul>
+    <p className="mt-2 text-sm text-tinta2">Enganou-se? Apague e registe outra vez.</p>
+  </Seccao>
 }
 
 export function Gastei() {
@@ -86,18 +109,20 @@ export function Recebi({ fechar }: { fechar?: () => void }) {
   const [tipo, setTipo] = useState<TipoEntrada | null>(null), [valor, setValor] = useState(''), [passo, setPasso] = useState<'tipo' | 'valor' | 'uso'>('tipo')
   const v = lerValor(valor), ok = v !== null && v > 0
   const temCredito = dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0)
-  const opcoes: TipoEntrada[] = [base, ...EXTRAS.filter((t) => doc.perfil.extras.includes(t) || t === 'outro' || !doc.perfil.extras.length)]
+  const cartao = doc.perfil.modulos.cartaoRefeicao && vivos(doc.fontes).some((f) => f.tipo === 'subsidio_refeicao')
+  const opcoes: TipoEntrada[] = [base, ...(cartao ? ['subsidio_refeicao' as const] : []), ...EXTRAS.filter((t) => doc.perfil.extras.includes(t) || t === 'outro' || !doc.perfil.extras.length)]
+  const semPergunta = (t: TipoEntrada) => t === base || t === 'subsidio_refeicao'
   const acabar = async (uso?: UsoExtra) => {
-    await registarRecebido(tipo!, v!, uso)
+    const pago = await registarRecebido(tipo!, v!, uso)
     ui.avisar(uso === 'guardar' ? 'Guardado à parte' : uso === 'credito' ? 'Crédito amortizado' : 'Dinheiro registado')
     if (fechar) fechar(); else ir('inicio')
-    if (tipo === base) { const pago = mesQuePaga(tipo, hoje()); ui.abrir(`Para onde vai o dinheiro de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />) }
+    if (tipo === base) { ui.abrir(`Para onde vai o dinheiro de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />) }
   }
   const corpo = passo === 'tipo' ? <div className="grid gap-3">{opcoes.map((t) => <Botao key={t} grande tom={t === base ? 'principal' : 'secundario'} className="w-full" onClick={() => { setTipo(t); setPasso('valor') }}><ArrowDownLeft className="size-6" />{NOME_ENTRADA[t]}</Botao>)}</div>
     : passo === 'valor' ? <div className="space-y-5">
       <p className="text-xl font-semibold">{NOME_ENTRADA[tipo!]}</p>
       <CampoEuros rotulo="Quanto recebeu?" valor={valor} mudar={setValor} autoFocus />
-      <Botao grande className="w-full" disabled={!ok} onClick={() => (tipo === base ? void acabar() : setPasso('uso'))}>Continuar</Botao>
+      <Botao grande className="w-full" disabled={!ok} onClick={() => (semPergunta(tipo!) ? void acabar() : setPasso('uso'))}>Continuar</Botao>
       <Botao tom="texto" className="w-full" onClick={() => setPasso('tipo')}>Voltar</Botao>
     </div>
     : <div className="space-y-3">

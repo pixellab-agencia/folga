@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Download, RefreshCw } from 'lucide-react'
 import { apagar, gravar, gravarConfig, gravarPerfil, gravarRegras, lerDoc, limparAparelho, novoId, useContaAlheia, useDoc } from '../lib/armazem'
 import { cartaoMensal, ordenadoLiquido, validarPercentagens } from '../lib/calculo'
-import { CATEGORIAS, vivos } from '../lib/estado'
+import { carteirasEmUso, CATEGORIAS, vivos } from '../lib/estado'
 import { dataPT, eur, hoje, lerValor, paraCampo } from '../lib/formato'
 import { apagarConta, nuvemConfigurada, sair, sincronizar, useNuvem } from '../lib/nuvem'
 import { MODELOS, NOMES_CARTEIRA, REGRAS_PADRAO } from '../lib/padroes'
@@ -66,11 +66,19 @@ function Rendimento() {
 function SaldosIniciais() {
   const doc = useDoc(), ui = useUi()
   const [f, setF] = useState(() => Object.fromEntries(doc.carteiras.map((c) => [c.id, paraCampo(c.saldoInicial)])) as Record<TipoCarteira, string>)
-  const mau = Object.values(f).some((x) => lerValor(x) === null)
-  return <Seccao titulo="Saldos iniciais">
-    <Formulario texto="Guardar saldos" enviar={async () => { if (mau) return; for (const c of lerDoc()!.carteiras) { const s = lerValor(f[c.id])!; if (s !== c.saldoInicial) await gravar('carteiras', { ...c, saldoInicial: s }) } ui.avisar('Saldos guardados') }}>
+  // A meta do fundo está em «Rendimento e metas», que só aparece sem rendimentos previstos. Com eles, fica aqui.
+  const comMeta = vivos(doc.fontes).length > 0, [meta, setMeta] = useState(paraCampo(doc.config.metaFundo)), vm = lerValor(meta)
+  const mau = Object.values(f).some((x) => lerValor(x) === null) || (comMeta && (vm === null || vm < 0))
+  return <Seccao titulo={comMeta ? 'Saldos iniciais e meta' : 'Saldos iniciais'}>
+    <Formulario texto="Guardar" enviar={async () => {
+      if (mau) return
+      for (const c of lerDoc()!.carteiras) { const s = lerValor(f[c.id])!; if (s !== c.saldoInicial) await gravar('carteiras', { ...c, saldoInicial: s }) }
+      if (comMeta && vm !== doc.config.metaFundo) await gravarConfig({ metaFundo: vm! })
+      ui.avisar('Guardado')
+    }}>
       <p className="text-tinta2">O que já tinhas em cada carteira antes de começares a registar aqui.</p>
-      <div className="grid gap-4 sm:grid-cols-2">{doc.carteiras.map((c) => <CampoEuros key={c.id} rotulo={NOMES_CARTEIRA[c.id]} valor={f[c.id]} mudar={(x) => setF({ ...f, [c.id]: x })} erro={lerValor(f[c.id]) === null ? 'Escreve um valor, por exemplo 0.' : null} />)}</div>
+      <div className="grid gap-4 sm:grid-cols-2">{doc.carteiras.filter((c) => carteirasEmUso(doc).includes(c.id)).map((c) => <CampoEuros key={c.id} rotulo={NOMES_CARTEIRA[c.id]} valor={f[c.id]} mudar={(x) => setF({ ...f, [c.id]: x })} erro={lerValor(f[c.id]) === null ? 'Escreve um valor, por exemplo 0.' : null} />)}
+        {comMeta && <CampoEuros rotulo="Meta do fundo de emergência" valor={meta} mudar={setMeta} erro={vm === null || vm < 0 ? 'Escreve um valor, ou 0 para não ter meta.' : null} />}</div>
     </Formulario>
   </Seccao>
 }
@@ -172,7 +180,7 @@ export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
       <div className="flex flex-wrap gap-3"><Botao tom="secundario" onClick={() => void sincronizar()}><RefreshCw className="size-4" />Sincronizar agora</Botao><Botao tom="secundario" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste aparelho, mas deixam de sincronizar. Se depois entrar outra conta aqui, estes dados saem do aparelho e ficam só guardados na nuvem desta conta.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div></div>
       : <div className="max-w-md space-y-4"><p className="text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><BotaoGoogle /><details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com código por e-mail</summary><div className="pt-3"><EntrarComCodigo /></div></details><Conta /></div>}</Seccao>}
     <Seccao titulo="Aspeto da app"><div className="max-w-md"><AspetoApp /></div></Seccao>
-    {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convide alguém, peça ajuda ou veja quem a pode ver.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
+    {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convide alguém, peça ajuda ou veja quem pode ver a sua conta.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
     <Perfil /><Lembretes />
     {(doc.perfil.modelo !== 'avancado' || vivos(doc.fontes).length > 0) && <Rendimentos />}
     {!vivos(doc.fontes).length && <Rendimento />}

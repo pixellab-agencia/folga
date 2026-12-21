@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownLeft, CalendarClock, ChartLine, ChevronRight, Cloud, CloudOff, Coins, FileText, HandCoins, House, Landmark, Menu, Plus, ReceiptText, RefreshCw, Settings, Users, type LucideIcon } from 'lucide-react'
 import { useContaAlheia, useDoc, useDocOuNulo } from './lib/armazem'
+import type { Documento } from './lib/tipos'
 import { esquecerConvite, lerConvite } from './lib/convite'
 import { aceitarConvite, useNuvem } from './lib/nuvem'
 import { temPin } from './lib/pin'
@@ -42,12 +43,16 @@ function Registar({ fechar }: { fechar: () => void }) {
   return <ul className="space-y-2">{op.map(([t, n, I, f]) => <li key={t}><button type="button" onClick={f} className="flex min-h-16 w-full items-center gap-4 rounded-2xl bg-suave px-4 text-left hover:bg-linha"><I className="size-6 text-acao" aria-hidden /><span><span className="block font-semibold">{t}</span><span className="block text-sm text-tinta2">{n}</span></span></button></li>)}</ul>
 }
 
+/** Cenários simula comissões e a divisão da folga: só aparece a quem usa uma delas. */
+const menuDe = (doc: Documento) => MENU.filter(([r]) => r !== 'cenarios' || doc.perfil.modulos.divisao || doc.perfil.modulos.comissoes)
+
 function Mais() {
-  return <Pagina titulo="Mais"><Seccao><ul className="divide-y divide-linha">{MENU.filter(([r]) => !['inicio', 'despesas', 'dividas'].includes(r)).map(([r, t, I]) => <li key={r}><a href={`#/${r}`} className="flex min-h-14 items-center gap-4"><I className="size-5 text-acao" aria-hidden /><span className="flex-1">{t}</span><ChevronRight className="size-5 text-tinta2" aria-hidden /></a></li>)}</ul></Seccao><EstadoNuvem /></Pagina>
+  const doc = useDoc()
+  return <Pagina titulo="Mais"><Seccao><ul className="divide-y divide-linha">{menuDe(doc).filter(([r]) => !['inicio', 'despesas', 'dividas'].includes(r)).map(([r, t, I]) => <li key={r}><a href={`#/${r}`} className="flex min-h-14 items-center gap-4"><I className="size-5 text-acao" aria-hidden /><span className="flex-1">{t}</span><ChevronRight className="size-5 text-tinta2" aria-hidden /></a></li>)}</ul></Seccao><EstadoNuvem /></Pagina>
 }
 
 function Estrutura({ mudarPin }: { mudarPin: () => void }) {
-  const rota = useRota(), ui = useUi()
+  const rota = useRota(), ui = useUi(), doc = useDoc()
   useEffect(() => { scrollTo(0, 0) }, [rota])
   const ecra = { familia: <EcraFamilia />, comissao: <Comissao />, entradas: <Entradas />, despesas: <Despesas />, pagamentos: <Pagamentos />, dividas: <Dividas />, relatorio: <Relatorio />, cenarios: <Cenarios />, definicoes: <Definicoes mudarPin={mudarPin} />, mais: <Mais /> }[rota] ?? <Inicio />
   const aba = (r: string, t: string, I: LucideIcon, ativo: boolean) => <a href={`#/${r}`} aria-current={ativo ? 'page' : undefined} className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${ativo ? 'text-acao' : 'text-tinta2'}`}><I className="size-6" aria-hidden />{t}</a>
@@ -55,7 +60,7 @@ function Estrutura({ mudarPin }: { mudarPin: () => void }) {
     <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-linha bg-folha p-5 lg:flex">
       <a href="#/inicio" className="flex items-center gap-3 rounded-lg font-titulo text-2xl font-extrabold"><Marca className="size-9" />Folga</a>
       <Botao onClick={() => ui.abrir('O que queres registar?', (f) => <Registar fechar={f} />)}><Plus className="size-5" />Registar</Botao>
-      <nav aria-label="Principal"><ul className="space-y-1">{MENU.map(([r, t, I]) => { const a = r === rota || (r === 'inicio' && !ecraConhecido(rota)); return <li key={r}><a href={`#/${r}`} aria-current={a ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 ${a ? 'bg-suave font-semibold text-tinta' : 'text-tinta2 hover:text-tinta'}`}><I className="size-5" aria-hidden />{t}</a></li> })}</ul></nav>
+      <nav aria-label="Principal"><ul className="space-y-1">{menuDe(doc).map(([r, t, I]) => { const a = r === rota || (r === 'inicio' && !ecraConhecido(rota)); return <li key={r}><a href={`#/${r}`} aria-current={a ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 ${a ? 'bg-suave font-semibold text-tinta' : 'text-tinta2 hover:text-tinta'}`}><I className="size-5" aria-hidden />{t}</a></li> })}</ul></nav>
       <div className="mt-auto"><EstadoNuvem /></div>
     </aside>
     <main className="mx-auto w-full max-w-6xl min-w-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-32 sm:px-6 lg:px-10 lg:py-10">{ecra}</main>

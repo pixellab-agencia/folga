@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { gravarPerfil, useDoc } from '../lib/armazem'
-import { mesQuePaga, NOME_ENTRADA, registarRecebido, tipoBase } from '../lib/acoes'
+import { NOME_ENTRADA, registarRecebido, tipoBase } from '../lib/acoes'
 import { ativarNotificacoes, permissao } from '../lib/avisos'
 import { rendimentoPrevisto, subsidiosDoMes, vivos } from '../lib/estado'
 import { eur, hoje, lerValor, nomeMes, paraCampo } from '../lib/formato'
@@ -65,9 +65,9 @@ export function PerguntaOrdenado() {
   if (!mes || adiado) return null
   const tipo = tipoBase(doc), previsto = rendimentoPrevisto(doc, mes).base
   const registar = async (v: number) => {
-    await registarRecebido(tipo, v); ui.avisar(`${NOME_ENTRADA[tipo]} registado`)
-    const pago = mesQuePaga(tipo, hoje())
-    ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : tipo === 'ordenado' ? 'o ordenado' : 'o dinheiro'} de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />)
+    // Fica no mês perguntado: assim a pergunta desaparece mesmo quando o dinheiro chega noutro dia que não o habitual.
+    await registarRecebido(tipo, v, undefined, hoje(), mes); ui.avisar(`${NOME_ENTRADA[tipo]} registado`)
+    ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : tipo === 'ordenado' ? 'o ordenado' : 'o dinheiro'} de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
   }
   return <section className="rounded-3xl border-2 border-acao bg-folha p-5" aria-live="polite">
     <h2 className="text-xl">Já recebeu {tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de {nomeMes(mes, false)}?</h2>

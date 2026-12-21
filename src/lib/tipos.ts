@@ -56,6 +56,8 @@ export interface Divida extends Registo {
 }
 export interface MovimentoDivida extends Registo {
   dividaId: string; data: string; tipo: 'extra' | 'atraso' | 'acerto'; valor: number; carteiraOrigem?: TipoCarteira
+  /** Entrada que pagou esta amortização («Pagar o crédito mais depressa»): apagar a entrada apaga-a também. */
+  entradaId?: string
 }
 
 export const DESTINOS = ['amortizar', 'poupanca', 'investir', 'lazer', 'margem'] as const

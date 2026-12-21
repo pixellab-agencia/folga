@@ -4,7 +4,7 @@ import { Download, Plus, Trash2 } from 'lucide-react'
 import { apagar, gravar, gravarConfig, gravarPerfil, lerDoc, useDoc } from '../lib/armazem'
 import { guardarCredito, mesDoFim, prestacoesEmFalta, registarGasto, registarRecebido, tipoBase } from '../lib/acoes'
 import { instalar, usePodeInstalar } from '../lib/avisos'
-import { dividasAtivas, mesCorrente, podeGastar, resumoMes, saldoDivida, vivos } from '../lib/estado'
+import { dividasAtivas, mesCorrente, podeGastar, rendimentoPrevisto, saldoDivida, vivos } from '../lib/estado'
 import { eur, hoje, lerValor, mesDe, nomeMes, paraCampo } from '../lib/formato'
 import { MODELOS, perfilPadrao } from '../lib/padroes'
 import type { Categoria, Fonte, Modelo, TipoEntrada, TipoFonte } from '../lib/tipos'
@@ -89,8 +89,11 @@ function Extras3() {
   const base = vivos(doc.fontes).find((f) => f.id === 'fonte-base')?.valor ?? 0
   const f = (id: string) => vivos(doc.fontes).find((x) => x.id === id)
   const reformado = m === 'reformado'
-  const [fer, setFer] = useState({ on: !!f('fonte-ferias') || !doc.fontes.length || !!base, mes: String(f('fonte-ferias')?.meses[0] ?? (reformado ? 7 : 6)), valor: paraCampo(f('fonte-ferias')?.valor ?? base), duo: !!f('fonte-ferias')?.duodecimos })
-  const [nat, setNat] = useState({ on: !!f('fonte-natal') || !doc.fontes.length || !!base, mes: String(f('fonte-natal')?.meses[0] ?? (reformado ? 12 : 11)), valor: paraCampo(f('fonte-natal')?.valor ?? base), duo: !!f('fonte-natal')?.duodecimos })
+  // Quem passa recibos verdes não recebe subsídios de férias nem de Natal: começam desligados.
+  // Só na primeira vez: se a pessoa já respondeu e desligou um subsídio, não volta a aparecer ligado.
+  const porOmissao = m !== 'recibos_verdes' && !doc.perfil.extras.length && !vivos(doc.fontes).some((x) => x.id !== 'fonte-base')
+  const [fer, setFer] = useState({ on: !!f('fonte-ferias') || porOmissao, mes: String(f('fonte-ferias')?.meses[0] ?? (reformado ? 7 : 6)), valor: paraCampo(f('fonte-ferias')?.valor ?? base), duo: !!f('fonte-ferias')?.duodecimos })
+  const [nat, setNat] = useState({ on: !!f('fonte-natal') || porOmissao, mes: String(f('fonte-natal')?.meses[0] ?? (reformado ? 12 : 11)), valor: paraCampo(f('fonte-natal')?.valor ?? base), duo: !!f('fonte-natal')?.duodecimos })
   const [ref, setRef] = useState({ on: !!f('fonte-refeicao'), valor: paraCampo(f('fonte-refeicao')?.valor ?? 0) })
   const [extras, setExtras] = useState<TipoEntrada[]>(doc.perfil.extras.length ? doc.perfil.extras : reformado ? [] : ['horas_extra'])
   const alterna = (t: TipoEntrada) => setExtras(extras.includes(t) ? extras.filter((x) => x !== t) : [...extras, t])
@@ -112,7 +115,7 @@ function Extras3() {
     {sub(nat, setNat, reformado ? '13.º mês (subsídio de Natal)' : 'Subsídio de Natal')}
     {!reformado && <>
       <Opcao ativo={extras.includes('horas_extra')} onClick={() => alterna('horas_extra')} nota="às vezes">Horas extra</Opcao>
-      <Opcao ativo={extras.includes('comissao')} onClick={() => { alterna('comissao') }}>Comissões ou prémios</Opcao>
+      <Opcao ativo={extras.includes('comissao') || extras.includes('premio')} onClick={() => setExtras(extras.includes('comissao') || extras.includes('premio') ? extras.filter((x) => x !== 'comissao' && x !== 'premio') : [...extras, 'comissao', 'premio'])}>Comissões ou prémios</Opcao>
       <div className="space-y-3"><Opcao ativo={ref.on} onClick={() => setRef({ ...ref, on: !ref.on })} nota={ref.on ? 'cartão' : undefined}>Subsídio de refeição em cartão</Opcao>
         {ref.on && <div className="pl-2"><CampoEuros rotulo="Quanto carrega por mês" valor={ref.valor} mudar={(v) => setRef({ ...ref, valor: v })} /></div>}</div>
     </>}
@@ -202,7 +205,8 @@ function Resumo7() {
     seguinte={async () => {
       // O dinheiro deste mês já chegou antes de começar a usar a app: fica registado com o valor previsto.
       const base = vivos(doc.fontes).find((f) => f.id === 'fonte-base')
-      if (base && resumoMes(doc, mes).rendimentoEstimado && !doc.entradas.some((e) => !e.apagado && e.mesOrcamento === mes && e.tipo === tipoBase(doc))) await registarRecebido(tipoBase(doc), base.valor, undefined, `${mes}-01`)
+      // Usa o previsto do mês (com duodécimos e outros rendimentos), o mesmo valor que a pergunta do ordenado propõe.
+      if (base && podeGastar(doc, mes).estimado) await registarRecebido(tipoBase(doc), rendimentoPrevisto(doc, mes).base, undefined, `${mes}-01`, mes)
       if (g > 0) await registarGasto(g, 'Gastos antes de começar', 'outras')
       await gravarPerfil({ configurado: true, passo: undefined })
     }}>

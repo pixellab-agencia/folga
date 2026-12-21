@@ -1,8 +1,9 @@
 /** Ações partilhadas pelo modo simples, pelo assistente e pelo modo normal. */
-import { gravar, lerDoc, novoId } from './armazem'
+import { apagar, gravar, lerDoc, novoId } from './armazem'
 import { aplicarAmortizacao, prestacaoDe } from './calculo'
 import { dividasAtivas, dividasCalc, mesCorrente, pagamentosDoMes, saldoDivida, type PagamentoMes } from './estado'
 import { arred, hoje, mesDe, somaMeses } from './formato'
+import { perguntaOrdenado } from './lembretes'
 import type { Categoria, Divida, Documento, TipoEntrada, UsoExtra } from './tipos'
 
 export const NOME_ENTRADA: Record<TipoEntrada, string> = {
@@ -32,11 +33,14 @@ export async function registarGasto(valor: number, nome: string, categoria: Cate
 }
 
 /** Regista dinheiro recebido. Para um extra, `uso` diz se se guarda, se paga o crédito mais depressa ou se fica para gastar este mês. */
-export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: UsoExtra, data = hoje()) {
+export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: UsoExtra, data = hoje(), mes?: string) {
   const doc = lerDoc()!
   const base = tipo === tipoBase(doc) || tipo === 'subsidio_refeicao'
   const id = novoId()
-  const mesOrcamento = base ? mesQuePaga(tipo, data) : mesCorrente(doc, data)
+  // Se a app está a perguntar pelo ordenado, a resposta fica nesse mês, mesmo que chegue noutro dia que não o habitual.
+  const [ano, mm, dia] = data.split('-').map(Number)
+  const perguntado = tipo === tipoBase(doc) ? perguntaOrdenado(doc, { ano, mes: mm, dia }) : null
+  const mesOrcamento = mes ?? perguntado ?? (base ? mesQuePaga(tipo, data) : mesCorrente(doc, data))
   await gravar('entradas', {
     id, tipo, data, valorLiquido: valor, mesOrcamento, descricao: NOME_ENTRADA[tipo],
     carteiraDestino: tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : uso === 'guardar' ? 'fundo_emergencia' : 'principal',
@@ -45,8 +49,9 @@ export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: U
   if (!base && uso === 'credito') {
     // Amortiza por ordem de prioridade, sem tocar na prestação normal deste mês.
     const { aplicacoes } = aplicarAmortizacao(valor, dividasCalc(lerDoc()!).map((d) => ({ ...d, saldo: arred(d.saldo - prestacaoDe(d)) })))
-    for (const a of aplicacoes) await gravar('movimentosDivida', { id: novoId(), dividaId: a.dividaId, data, tipo: 'extra', valor: a.valor, carteiraOrigem: 'principal' })
+    for (const a of aplicacoes) await gravar('movimentosDivida', { id: novoId(), dividaId: a.dividaId, data, tipo: 'extra', valor: a.valor, carteiraOrigem: 'principal', entradaId: id })
   }
+  return mesOrcamento
 }
 
 /** Número de prestações que faltam, sem juros. */
@@ -76,4 +81,11 @@ export async function guardarCredito(nome: string, saldo: number, prestacao: num
   await gravar('dividas', { id, nome, saldoInicial: saldo, prestacaoMensal: prestacao, diaDeDebito: dia, taxaJuros: 0, prioridadeAmortizacao: dividasAtivas(doc).length + 1, emAtraso: 0, ativa: true })
   const reg = doc.regulares.find((r) => r.dividaId === id && !r.apagado)
   await gravar('regulares', { frequencia: 'mensal', dataInicio: `${mesCorrente(doc, hoje())}-01`, ...reg, id: reg?.id ?? novoId(), nome, valor: prestacao, diaDoMes: dia, categoria: 'dividas', ativo: true, dividaId: id })
+}
+
+/** Apaga dinheiro recebido e, se pagou o crédito mais depressa, também essa amortização. */
+export async function apagarRecebido(id: string) {
+  const doc = lerDoc()!
+  for (const m of doc.movimentosDivida) if (m.entradaId === id && !m.apagado) await apagar('movimentosDivida', m.id)
+  await apagar('entradas', id)
 }
