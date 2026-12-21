@@ -111,7 +111,7 @@ export default function Inicio() {
             </li>
           })}</ul>
         </Seccao>}
-        {!doc.perfil.modulos.carteiras && guardadoAParte(doc) > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(guardadoAParte(doc))}</p><p className="text-tinta2">Extras que escolheste guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
+        {!doc.perfil.modulos.carteiras && guardadoAParte(doc) > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(guardadoAParte(doc))}</p><p className="text-tinta2">Dinheiro que puseste de parte: extras e a parte da folga para poupar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">
