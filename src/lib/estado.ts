@@ -11,7 +11,16 @@ export const CARTEIRA_DO_DESTINO: Record<Exclude<Destino, 'amortizar'>, TipoCart
 }
 
 // ---------- Dívidas ----------
-export interface LinhaHistorico { id: string; data: string; tipo: string; valor: number; origem: 'despesa' | 'comissao' | 'folga' | 'manual' }
+export interface LinhaHistorico {
+  id: string; data: string; tipo: string; valor: number; origem: 'despesa' | 'comissao' | 'folga' | 'manual'
+  /** Parte da prestação que foram juros: não abate à dívida. */
+  juros?: number
+}
+/**
+ * Prestações pagas até este dia abatem-se por inteiro, como antes de a app contar os juros.
+ * Assim os saldos e os acertos já feitos não mudam: os juros só se descontam nas prestações seguintes.
+ */
+export const INICIO_JUROS_PRESTACOES = '2026-12-21'
 export function historicoDivida(doc: Documento, id: string): LinhaHistorico[] {
   const l: LinhaHistorico[] = []
   for (const d of vivos(doc.despesas)) if (d.dividaId === id) l.push({ id: d.id, data: d.data, tipo: 'Prestação normal', valor: d.valor, origem: 'despesa' })
@@ -19,12 +28,22 @@ export function historicoDivida(doc: Documento, id: string): LinhaHistorico[] {
   for (const f of vivos(doc.fechos)) for (const a of f.aplicacoes) if (a.dividaId === id) l.push({ id: f.id, data: f.data, tipo: 'Amortização extra (folga)', valor: a.valor, origem: 'folga' })
   for (const m of vivos(doc.movimentosDivida)) if (m.dividaId === id)
     l.push({ id: m.id, data: m.data, valor: m.valor, origem: 'manual', tipo: { extra: 'Amortização extra', atraso: 'Atraso regularizado', acerto: 'Acerto de saldo' }[m.tipo] })
+  // Juros: de cada prestação, o banco fica primeiro com os juros do mês sobre o que falta pagar; só o resto abate à dívida.
+  const d = doc.dividas.find((x) => x.id === id)
+  if (d?.taxaJuros) {
+    const corte = vivos(doc.movimentosDivida).filter((m) => m.dividaId === id && m.tipo === 'acerto').reduce((c, m) => (m.data > c ? m.data : c), INICIO_JUROS_PRESTACOES)
+    let saldo = d.saldoInicial
+    for (const h of [...l].sort((a, b) => a.data.localeCompare(b.data) || (a.origem === 'despesa' ? -1 : 0) - (b.origem === 'despesa' ? -1 : 0))) {
+      if (h.origem === 'despesa' && h.data > corte) h.juros = arred(Math.min(h.valor, Math.max(0, saldo) * d.taxaJuros / 1200))
+      saldo -= h.valor - (h.juros ?? 0)
+    }
+  }
   return l.sort((a, b) => b.data.localeCompare(a.data))
 }
 export const dividasAtivas = (doc: Documento) => vivos(doc.dividas).filter((d) => d.ativa).sort((a, b) => a.prioridadeAmortizacao - b.prioridadeAmortizacao)
 
 export function saldoDivida(doc: Documento, d: Divida, ateMes?: string): number {
-  return Math.max(0, arred(d.saldoInicial - soma(historicoDivida(doc, d.id).filter((h) => !ateMes || mesDe(h.data) <= ateMes), (h) => h.valor)))
+  return Math.max(0, arred(d.saldoInicial - soma(historicoDivida(doc, d.id).filter((h) => !ateMes || mesDe(h.data) <= ateMes), (h) => h.valor - (h.juros ?? 0))))
 }
 export const atrasoAtual = (doc: Documento, d: Divida) =>
   Math.max(0, arred(d.emAtraso - soma(vivos(doc.movimentosDivida).filter((m) => m.dividaId === d.id && m.tipo === 'atraso'), (m) => m.valor)))
