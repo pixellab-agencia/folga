@@ -4,7 +4,7 @@ import { aplicarAmortizacao, prestacaoDe } from './calculo'
 import { CARTEIRA_DO_DESTINO, dividasAtivas, dividasCalc, mesCorrente, pagamentosDoMes, saldoDivida, type PagamentoMes } from './estado'
 import { arred, hoje, mesDe, nomeMes, somaMeses } from './formato'
 import { perguntaOrdenado } from './lembretes'
-import type { Aplicacao, Categoria, Destino, Divida, Divisao, Documento, TipoCarteira, TipoEntrada, UsoExtra } from './tipos'
+import { ENTRADAS_BASE, type Aplicacao, type Categoria, type Destino, type Divida, type Divisao, type Documento, type TipoCarteira, type TipoEntrada, type UsoExtra } from './tipos'
 
 export const NOME_ENTRADA: Record<TipoEntrada, string> = {
   ordenado: 'Ordenado', pensao: 'Pensão', recibos_verdes: 'Recibos verdes', subsidio_ferias: 'Subsídio de férias', subsidio_natal: 'Subsídio de Natal',
@@ -113,9 +113,32 @@ export async function guardarCredito(nome: string, saldo: number, prestacao: num
 /** Apaga dinheiro recebido e, se pagou o crédito mais depressa, também essa amortização. */
 export async function apagarRecebido(id: string) {
   const doc = lerDoc()!
+  const e = doc.entradas.find((x) => x.id === id)
   for (const m of doc.movimentosDivida) if (m.entradaId === id && !m.apagado) await apagar('movimentosDivida', m.id)
   for (const t of doc.transferencias) if (t.entradaId === id && !t.apagado) await apagar('transferencias', t.id)
   await apagar('entradas', id)
+  if (e && ENTRADAS_BASE.includes(e.tipo)) await desfazerFechosSemRendimento([e.mesOrcamento])
+}
+
+/** O ordenado (ou a pensão) que de facto entrou para pagar o mês. Sem ele, não há folga para dividir. */
+export const temRendimentoDoMes = (doc: Documento, mes: string) =>
+  doc.entradas.some((e) => !e.apagado && !e.previsto && ENTRADAS_BASE.includes(e.tipo) && e.mesOrcamento === mes)
+
+/**
+ * Divisões da folga que ficaram sem o rendimento que as pagou: o ordenado foi apagado, passou a previsão ou mudou de mês.
+ * Sem isto, a divisão continuava a tirar dinheiro da conta principal e a amortizar a dívida com dinheiro que não entrou.
+ * Só conta meses em que houve um rendimento registado na app, para não mexer em divisões importadas sem entradas.
+ */
+export const fechosSemRendimento = (doc: Documento, meses?: string[]) =>
+  doc.fechos.filter((f) => !f.apagado && (meses ? meses.includes(f.mes) : doc.entradas.some((e) => ENTRADAS_BASE.includes(e.tipo) && e.mesOrcamento === f.mes)) && !temRendimentoDoMes(doc, f.mes))
+
+/** Desfaz essas divisões: as dívidas e as carteiras voltam ao que eram antes de dividir. */
+export async function desfazerFechosSemRendimento(meses?: string[]) {
+  const doc = lerDoc()
+  if (!doc) return 0
+  const l = fechosSemRendimento(doc, meses)
+  for (const f of l) await apagar('fechos', f.id)
+  return l.length
 }
 
 /** Divide um extra já registado na conta principal pelas carteiras e pelas dívidas, como uma comissão. */
