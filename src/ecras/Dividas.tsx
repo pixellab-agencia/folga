@@ -42,7 +42,7 @@ export default function Dividas() {
           {s > 0 && juroMaisAlto(d) && <p className="mb-4 rounded-xl bg-suave p-3 text-sm">{juroMaisAlto(d)!.nome} tem juros mais altos ({String(juroMaisAlto(d)!.taxaJuros).replace('.', ',')}%) mas vem depois na ordem. Pagar primeiro a de juros mais altos costuma poupar mais.</p>}
           {s > 0 && <Botao tom="secundario" className="w-full" onClick={() => ui.abrir(`Amortizar ${d.nome}`, (f) => <FormAmortizar divida={d} fechar={f} />)}>Amortizar</Botao>}
           <details className="mt-4"><summary className="min-h-11 py-2 font-semibold">Histórico ({h.length})</summary>
-            {h.length ? <ul className="divide-y divide-linha">{h.map((x) => <li key={`${x.origem}${x.id}`} className="flex items-center justify-between gap-3 py-2.5"><div><p>{x.tipo}</p><p className="text-sm text-tinta2">{dataPT(x.data)}</p></div>
+            {h.length ? <ul className="divide-y divide-linha">{h.map((x) => <li key={`${x.origem}${x.id}`} className="flex items-center justify-between gap-3 py-2.5"><div><p>{x.tipo}</p><p className="text-sm text-tinta2">{dataPT(x.data)}{x.juros ? `, dos quais ${eur(x.juros)} de juros` : ''}</p></div>
               <div className="flex items-center gap-2"><span className="font-semibold whitespace-nowrap">{eur(-x.valor)}</span>{x.origem === 'manual' && <Botao tom="texto" onClick={async () => { if (await ui.confirmar({ titulo: 'Apagar este movimento?', texto: 'O saldo da dívida volta ao que era.', botao: 'Apagar', perigo: true })) { apagar('movimentosDivida', x.id); ui.avisar('Apagado') } }}>Apagar</Botao>}</div></li>)}</ul>
               : <Vazio>Ainda não há movimentos. Aparecem aqui as prestações e as amortizações.</Vazio>}
           </details>

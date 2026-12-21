@@ -16,7 +16,7 @@ vi.mock('../src/lib/armazem', () => ({
 }))
 
 const { apagarRecebido, desfazerFechosSemRendimento, fechosSemRendimento } = await import('../src/lib/acoes')
-const { dividaTotal, saldosCarteiras } = await import('../src/lib/estado')
+const { dividaTotal, saldoDivida, saldosCarteiras } = await import('../src/lib/estado')
 const { documentoVazio } = await import('../src/lib/padroes')
 
 /** O caso da conta que motivou a correção: ordenado registado, folga dividida, ordenado apagado. */
@@ -70,3 +70,27 @@ describe('apagar o ordenado desfaz a divisão da folga', () => {
 })
 
 const arred2 = (n: number) => Math.round(n * 100) / 100
+
+describe('juros nas prestações', () => {
+  const base = () => {
+    const d = documentoVazio('2026-12')
+    d.dividas = [{ id: 'carro', upd: 1, nome: 'Crédito', saldoInicial: 6000, prestacaoMensal: 120, diaDeDebito: 5, taxaJuros: 6, prioridadeAmortizacao: 1, emAtraso: 0, ativa: true }]
+    return d
+  }
+  const prestacao = (id: string, data: string) => ({ id, upd: 1, data, valor: 120, categoria: 'dividas' as const, descricao: 'Crédito', carteiraOrigem: 'principal' as const, dividaId: 'carro' })
+
+  it('só a parte de capital abate à dívida', () => {
+    const d = base()
+    d.despesas = [prestacao('p1', '2027-01-05'), prestacao('p2', '2027-02-05')]
+    // Jan: juros 6000 x 0,5% = 30, abate 90. Fev: juros 5910 x 0,5% = 29,55, abate 90,45.
+    expect(saldoDivida(d, d.dividas[0])).toBe(arred2(6000 - 90 - 90.45))
+  })
+
+  it('as prestações já pagas e os acertos antigos não mudam', () => {
+    const d = base()
+    d.despesas = [prestacao('p0', '2026-12-05'), prestacao('p1', '2027-01-05')]
+    d.movimentosDivida = [{ id: 'a', upd: 1, dividaId: 'carro', data: '2027-01-10', tipo: 'acerto', valor: -50 }]
+    // Antes do acerto conta tudo por inteiro: 6000 - 120 - 120 + 50.
+    expect(saldoDivida(d, d.dividas[0])).toBe(5810)
+  })
+})
