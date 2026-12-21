@@ -57,6 +57,30 @@ describe('juros da poupança', () => {
   })
 })
 
+describe('poupar e pagar de uma vez', () => {
+  it('paga a dívida toda quando a poupança chega ao saldo', () => {
+    const d = { id: 'carro', saldo: 2000, prestacao: 100, prioridade: 1 }
+    const l = simularAporte({ inicio: '2027-01', meses: 12, dividas: [d], aporte: 400, pctDividas: 0, pagarDeUmaVez: true, contas: [{ saldo: 0 }] })
+    // Mês a mês: a prestação baixa o saldo e a poupança cresce 400. No mês 4: saldo 1600, poupado 1600.
+    expect(l[2].divida).toBe(1700)
+    expect(l[3].pagasDeUmaVez).toEqual([{ dividaId: 'carro', valor: 1600 }])
+    expect(l[3].divida).toBe(0)
+    expect(l[3].poupado).toBeCloseTo(0)
+    // Depois, poupa o aporte e a prestação que deixou de pagar.
+    expect(l[4].poupado).toBeCloseTo(500)
+  })
+
+  it('com juros na poupança, paga mais cedo do que sem juros', () => {
+    const d = { id: 'carro', saldo: 10000, prestacao: 150, prioridade: 1, taxaJuros: 7 }
+    const p = { inicio: '2027-01', meses: 120, dividas: [d], aporte: 250, pctDividas: 0, pagarDeUmaVez: true }
+    const sem = simularAporte({ ...p, contas: [{ saldo: 3000 }] })
+    const com = simularAporte({ ...p, contas: [{ saldo: 3000, juros: { taxaAnual: 4, retencao: 28, meses: 1, proximo: '2027-01-31' } }] })
+    const fim = (l: typeof sem) => l.findIndex((x) => x.divida === 0)
+    expect(fim(com)).toBeLessThanOrEqual(fim(sem))
+    expect(com[fim(com)].pagasDeUmaVez[0].valor).toBeGreaterThan(0)
+  })
+})
+
 describe('sobraPrevista', () => {
   it('o valor do mês é a mesma folga que o Início mostra', async () => {
     const { documentoVazio } = await import('../src/lib/padroes')

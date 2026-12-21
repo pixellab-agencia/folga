@@ -127,6 +127,8 @@ export interface LinhaAporte {
   juros: number
   /** Juros recebidos nas contas poupança, já sem o IRS, acumulados. */
   jurosGanhos: number
+  /** Dívidas pagas de uma vez neste mês, com o dinheiro poupado. */
+  pagasDeUmaVez: Aplicacao[]
 }
 /** Uma conta onde se poupa. Com `juros`, rende à taxa anual e o banco paga-os de `meses` em `meses`, a começar em `proximo`. */
 export interface ContaPoupanca { saldo: number; juros?: { taxaAnual: number; retencao: number; meses: number; proximo: string } }
@@ -136,6 +138,8 @@ export interface ParametrosAporte {
   aporte: number
   /** Parte do aporte que vai para as dívidas, em %. O resto é poupado. */
   pctDividas: number
+  /** Poupa tudo e, quando a poupança chega ao saldo de uma dívida, paga-a de uma vez (por ordem de prioridade). */
+  pagarDeUmaVez?: boolean
   /** Contas onde já há dinheiro poupado. O que se poupa de novo vai para a primeira. */
   contas?: ContaPoupanca[]
   /** Prestações do primeiro mês que já foram pagas e descontadas no saldo. */
@@ -173,12 +177,20 @@ export function simularAporte(p: ParametrosAporte): LinhaAporte[] {
       return { ...d, saldo: d.saldo - paga }
     })
     const pote = Math.max(0, p.aporte) + livre
-    const paraDividas = dividas.some((d) => d.saldo > 0.005) ? pote * Math.min(100, Math.max(0, p.pctDividas)) / 100 : 0
+    const paraDividas = !p.pagarDeUmaVez && dividas.some((d) => d.saldo > 0.005) ? pote * Math.min(100, Math.max(0, p.pctDividas)) / 100 : 0
     const { aplicacoes, excedente } = aplicarAmortizacao(paraDividas, dividas, true)
     for (const a of aplicacoes) dividas = dividas.map((d) => (d.id === a.dividaId ? { ...d, saldo: d.saldo - a.valor } : d))
     dividas = dividas.map((d) => ({ ...d, saldo: d.saldo < 0.005 ? 0 : d.saldo }))
     contas[0].saldo += pote - paraDividas + excedente
-    linhas.push({ mes, divida: dividas.reduce((t, d) => t + d.saldo, 0), poupado: contas.reduce((t, c) => t + c.saldo, 0), juros, jurosGanhos })
+    const pagasDeUmaVez: Aplicacao[] = []
+    if (p.pagarDeUmaVez) for (const d of [...dividas].sort((a, b) => a.prioridade - b.prioridade)) {
+      if (d.saldo <= 0.005 || contas.reduce((t, c) => t + c.saldo, 0) < d.saldo - 0.005) continue
+      let falta = d.saldo
+      for (const c of contas) { const v = Math.min(c.saldo, falta); c.saldo -= v; falta -= v }
+      pagasDeUmaVez.push({ dividaId: d.id, valor: d.saldo })
+      dividas = dividas.map((x) => (x.id === d.id ? { ...x, saldo: 0 } : x))
+    }
+    linhas.push({ mes, divida: dividas.reduce((t, d) => t + d.saldo, 0), poupado: contas.reduce((t, c) => t + c.saldo, 0), juros, jurosGanhos, pagasDeUmaVez })
   }
   return linhas
 }

@@ -66,9 +66,10 @@ export function Cenarios() {
   const temJuros = doc.carteiras.some((c) => !c.apagado && (c.id === 'fundo_emergencia' || c.id === 'investimento') && (c.juros?.taxaAnual ?? 0) > 0)
   const comDividas = dividaTotal(doc) > 0.005, meta = doc.config.metaFundo
   const valores = textos.map((t) => { const v = lerValor(t); return v !== null && v >= 0 ? v : null })
-  const pctN = comDividas ? Number(pct) : 0
+  const lote = comDividas && pct === 'lote', pctN = comDividas && !lote ? Number(pct) : 0
+  const nomes = Object.fromEntries(vivos(doc.dividas).map((d) => [d.id, d.nome]))
   const base = simularDeHoje(doc, h, 0, pctN, HORIZONTE)
-  const sims = valores.map((v) => simularDeHoje(doc, h, v ?? 0, pctN, HORIZONTE))
+  const sims = valores.map((v) => simularDeHoje(doc, h, v ?? 0, pctN, HORIZONTE, lote))
   const inicio = base[0].mes
   const fimDivida = (l: LinhaAporte[]) => l.find((x) => x.divida <= 0.005) ?? null
   const ate = (l: LinhaAporte[], x: LinhaAporte | null) => x ? x.juros : l[l.length - 1].juros
@@ -89,8 +90,8 @@ export function Cenarios() {
       <p className="mt-2 text-tinta2">As contas do mês{comDividas ? ' e as prestações normais' : ''} continuam pagas. Isto é o dinheiro que fica de lado depois disso.{sobra.doMes > 0.005 ? <> Em {nomeMes(sobra.mes, false)} sobram-te <strong className="text-tinta">{eur(sobra.doMes)}</strong>{doc.perfil.modulos.divisao ? ', a folga prevista que vês no Início' : ''}.</> : null}
         {Math.abs(sobra.media - Math.max(0, sobra.doMes)) >= 5 ? <> Nos próximos 12 meses a média é {eur(sobra.media)}, porque {sobra.media > sobra.doMes ? 'há subsídios ou dívidas que acabam' : 'há meses com mais contas'}.</> : null}</p>
       {comDividas && <div className="mt-4 max-w-md">
-        <Escolha rotulo="Do que pões de lado, quanto vai para as dívidas?" valor={pct} mudar={setPct} opcoes={opcoesPct.map((p) => [String(p), p === 100 ? 'Tudo para as dívidas' : p === 0 ? 'Tudo para poupar (as dívidas só com as prestações)' : `${p}% para as dívidas, ${100 - p}% para poupar`])}
-          ajuda="Quando uma dívida acaba, a prestação dela junta-se ao que pões de lado. Sem dívidas, tudo vai para a poupança." />
+        <Escolha rotulo="Do que pões de lado, quanto vai para as dívidas?" valor={pct} mudar={setPct} opcoes={[...opcoesPct.map((p): [string, string] => [String(p), p === 100 ? 'Tudo para as dívidas' : p === 0 ? 'Tudo para poupar (as dívidas só com as prestações)' : `${p}% para as dívidas, ${100 - p}% para poupar`]), ['lote', 'Poupar tudo e pagar cada dívida de uma vez quando der']]}
+          ajuda={lote ? 'Tudo vai para a poupança, a render juros. Quando o poupado chega ao que falta de uma dívida (pela ordem de amortizar), paga-a toda. Usa todo o dinheiro poupado, também o que já tens hoje.' : 'Quando uma dívida acaba, a prestação dela junta-se ao que pões de lado. Sem dívidas, tudo vai para a poupança.'} />
       </div>}
     </Seccao>
 
@@ -105,7 +106,8 @@ export function Cenarios() {
             {comDividas && <div><dt className="text-sm text-tinta2">Dívidas pagas</dt>
               <dd className="text-xl font-bold">{fim ? maiuscula(nomeMes(fim.mes)) : 'Mais de 30 anos'}</dd>
               {fim && <dd className="text-sm text-tinta2">{maiuscula(emMeses(n!))}</dd>}
-              {antes > 0 && <dd className="text-sm text-entra">{antes} {antes === 1 ? 'mês' : 'meses'} mais cedo e menos {eur(poupaJuros)} de juros do que só com as prestações</dd>}</div>}
+              {antes > 0 && <dd className="text-sm text-entra">{antes} {antes === 1 ? 'mês' : 'meses'} mais cedo e menos {eur(poupaJuros)} de juros do que só com as prestações</dd>}
+              {l.slice(0, (n ?? HORIZONTE) + 1).flatMap((x) => x.pagasDeUmaVez.map((a) => <dd key={a.dividaId} className="text-sm text-tinta2">{nomes[a.dividaId] ?? 'Dívida'}: paga de uma vez em {nomeMes(x.mes)} ({eur(a.valor)})</dd>))}</div>}
             <div><dt className="text-sm text-tinta2">Poupado daqui a 1 ano</dt><dd className="text-xl font-bold">{eur(m12.poupado)}</dd>{m12.jurosGanhos > 0.005 && <dd className="text-sm text-entra">Inclui {eur(m12.jurosGanhos)} de juros</dd>}</div>
             <div><dt className="text-sm text-tinta2">Poupado daqui a 3 anos</dt><dd className="text-xl font-bold">{eur(m36.poupado)}</dd>{m36.jurosGanhos > 0.005 && <dd className="text-sm text-entra">Inclui {eur(m36.jurosGanhos)} de juros</dd>}</div>
             {meta > 0 && (() => { const mm = l.find((x) => x.poupado >= meta - 0.005); return <div><dt className="text-sm text-tinta2">Chegas aos {eur(meta).replace(',00', '')} de poupança</dt><dd className="font-semibold">{mm ? `${maiuscula(nomeMes(mm.mes))}, ${emMeses(difMeses(inicio, mm.mes))}` : 'Mais de 30 anos'}</dd></div> })()}
