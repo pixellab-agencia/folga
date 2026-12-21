@@ -2,7 +2,7 @@
 import { Check } from 'lucide-react'
 import { gravar, useDoc } from '../lib/armazem'
 import { dividirExtra } from '../lib/acoes'
-import { aplicarAmortizacao, calcularFase, divisaoCerta } from '../lib/calculo'
+import { aplicarAmortizacao, calcularFase, divisaoCerta, somaDivisao } from '../lib/calculo'
 import { EditorDivisao, useDivisao } from './divisao'
 import { disponiveisParaAmortizar, dividasAtivas, dividaTotal, pagamentosDoMes, resumoMes, saldoDivida, saldosCarteiras } from '../lib/estado'
 import { arred, dataPT, eur, hoje, mesDe, nomeMes } from '../lib/formato'
@@ -33,19 +33,41 @@ export function ParaOndeVai({ mes, fechar }: { mes: string; fechar: () => void }
       ? <Aviso acao={cobrir && <Botao tom="secundario" onClick={() => { fechar(); ui.abrir(`Cobrir ${nome}`, (f) => <FormTransferencia fechar={f} de={cobrir} valor={Math.min(-sobra, s[cobrir])} mesCoberto={mes} />) }}>Cobrir com {NOMES_CARTEIRA[cobrir]}</Botao>}>
         O ordenado não chega para todas as contas: faltam <strong>{eur(-sobra)}</strong>. {r.coberto > 0 ? `Já cobriste ${eur(r.coberto)}. ` : ''}Dá para cobrir com comissões, um extra ou outra carteira.</Aviso>
       : doc.perfil.modulos.divisao && sobra > 0
-        ? <section><h3 className="mb-2 text-lg">Para onde vai a folga de {eur(sobra)}</h3><DividirFolga mes={mes} fechar={fechar} /></section>
+        ? <section><h3 className="mb-2 text-lg">{doc.perfil.modo === 'simples' ? `Sobram ${eur(sobra)}` : `Para onde vai a folga de ${eur(sobra)}`}</h3>
+          {doc.perfil.modo === 'simples' ? <DividirFolgaSimples mes={mes} fechar={fechar} /> : <DividirFolga mes={mes} fechar={fechar} />}</section>
         : <><p className="rounded-2xl bg-suave px-4 py-3">Depois das contas, ficam <strong>{eur(Math.max(0, sobra))}</strong> para o dia a dia.</p>
           <Botao grande className="w-full" onClick={fechar}>Fechar</Botao></>}
     {sobra < 0 && <Botao grande tom="secundario" className="w-full" onClick={fechar}>Fechar</Botao>}
   </div>
 }
 
+/** No modo simples: a sugestão em frases curtas e um só botão. Os pormenores ficam para o modo normal. */
+function DividirFolgaSimples({ mes, fechar }: { mes: string; fechar: () => void }) {
+  const doc = useDoc(), ui = useUi(), r = resumoMes(doc, mes)
+  const e = useDivisao(Math.max(0, r.folga), doc.regras.folga, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, mes))
+  const frases: [string, number][] = ([['Para o crédito, para acabar mais cedo', e.divisao.amortizar], ['Para guardar', e.divisao.poupanca], ['Para investir', e.divisao.investir], ['Para gastar em lazer', e.divisao.lazer], ['Para a reserva', e.divisao.margem]] as [string, number][]).filter(([, v]) => v > 0.005)
+  return <div className="space-y-4">
+    <p>A nossa sugestão:</p>
+    <ul className="divide-y divide-linha">{frases.map(([t, v]) => <li key={t} className="flex justify-between gap-3 py-2.5 text-lg"><span>{t}</span><strong className="whitespace-nowrap">{eur(v)}</strong></li>)}</ul>
+    <Botao grande className="w-full" disabled={!!e.erro || !divisaoCerta(r.folga, e.divisao)} onClick={() => {
+      void gravar('fechos', { id: `folga-${mes}`, mes, data: hoje(), folga: arred(somaDivisao(e.divisao)), fase: e.fase, divisao: e.divisao, aplicacoes: e.aplicacoes, base: 'planeadas' })
+      ui.avisar('Feito'); fechar()
+    }}>Está bem</Botao>
+    <Botao grande tom="secundario" className="w-full" onClick={fechar}>Agora não</Botao>
+  </div>
+}
+
+/** Rendimentos que já vêm com o IRS descontado e que se dividem como a folga do ordenado. */
+const COMO_ORDENADO = new Set(['subsidio_ferias', 'subsidio_natal'])
+
 /** Um extra acabado de registar: dividir pelas regras das comissões, pagar crédito, guardar ou usar no mês. */
 export function DividirExtra({ entradaId, fechar }: { entradaId: string; fechar: () => void }) {
   const doc = useDoc(), ui = useUi()
   const e = doc.entradas.find((x) => x.id === entradaId)
   const valor = e?.valorLiquido ?? 0
-  const div = useDivisao(valor, doc.regras.comissoes, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, e?.mesOrcamento ?? mesDe(hoje())))
+  const comoOrdenado = !!e && COMO_ORDENADO.has(e.tipo), tabela = comoOrdenado ? doc.regras.folga : doc.regras.comissoes
+  const nomeRegra = comoOrdenado ? 'Regras da folga do ordenado' : 'Regras das comissões'
+  const div = useDivisao(valor, tabela, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, e?.mesOrcamento ?? mesDe(hoje())))
   if (!e) return null
   const credito = dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0)
   const usar = async () => { await gravar('entradas', { ...e, usoExtra: 'mes' }); ui.avisar('Fica para gastar este mês'); fechar() }
@@ -60,8 +82,8 @@ export function DividirExtra({ entradaId, fechar }: { entradaId: string; fechar:
     </div>
   }
   return <div className="space-y-4">
-    <p className="text-tinta2">Sugestão pelo teu plano de divisão (regras das comissões). Podes ajustar os valores antes de confirmar.</p>
-    <EditorDivisao doc={doc} e={div} tabela={doc.regras.comissoes} nomeRegra="Regras das comissões" />
+    <p className="text-tinta2">Sugestão pelo teu plano de divisão ({nomeRegra.toLowerCase()}). Podes ajustar os valores antes de confirmar.</p>
+    <EditorDivisao doc={doc} e={div} tabela={tabela} nomeRegra={nomeRegra} />
     <Botao grande className="w-full" disabled={!!div.erro || !divisaoCerta(valor, div.divisao)} onClick={async () => { await dividirExtra(e.id, div.divisao, div.aplicacoes); ui.avisar('Dinheiro dividido'); fechar() }}>Confirmar divisão</Botao>
     <section className="space-y-2 border-t border-linha pt-4">
       <p className="text-tinta2">Ou, em vez de dividir:</p>

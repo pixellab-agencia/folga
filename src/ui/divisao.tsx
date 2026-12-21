@@ -48,7 +48,7 @@ export function EditorDivisao({ doc, e, tabela, cobrir = 0, nomeRegra }: { doc: 
     </ul>
     {e.erro && <p role="alert" className="mt-2 font-medium text-sai">{e.erro}</p>}
     <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-tinta2">{e.ajuste ? 'Divisão ajustada à mão.' : `${nomeRegra}, ${e.fase === 1 ? 'fase 1 (ainda há dívida)' : 'fase 2 (sem dívidas)'}.`}</p>
+      <p className="text-sm text-tinta2">{e.ajuste ? 'Divisão ajustada à mão.' : `${nomeRegra}, ${e.fase === 1 ? 'enquanto há dívidas' : 'sem dívidas'}.`}</p>
       {e.ajuste
         ? <Botao tom="texto" onClick={() => e.setAjuste(null)}><RefreshCw className="size-4" />Repor regras</Botao>
         : e.valor > 0 && <Botao tom="texto" onClick={() => e.setAjuste(Object.fromEntries(DESTINOS.map((k) => [k, paraCampo(e.divisao[k])])) as Record<Destino, string>)}><Pencil className="size-4" />Ajustar valores</Botao>}

@@ -1,8 +1,8 @@
 import { lazy, Suspense } from 'react'
 import { ArrowLeftRight, Check, Coins, LifeBuoy, PartyPopper, ShieldCheck, TrendingUp, Utensils, Wallet } from 'lucide-react'
-import { useDoc } from '../lib/armazem'
+import { apagar, useDoc } from '../lib/armazem'
 import { calcularFase, dividir, mesDividaZero } from '../lib/calculo'
-import { carteirasEmUso, disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
+import { carteirasEmUso, emAtraso, guardadoAParte, disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
 import { dataPT, eur, hoje, maiuscula, mesDe, nomeMes, pct, somaMeses } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Documento, TipoCarteira } from '../lib/tipos'
@@ -27,14 +27,26 @@ function FolgaDoMes({ doc, r }: { doc: Documento; r: ResumoMes }) {
   const emFalta = r.folga < 0
   const outras = saldosCarteiras(doc)
   const podeCobrir = (['fundo_emergencia', 'lazer', 'investimento', 'reserva_irs'] as const).find((k) => outras[k] > 0)
+  // A folga muda se as contas do mês mudarem depois de dividir (uma dívida nova, um limite de gasto…).
+  const agora = fecho ? (fecho.base === 'reais' ? r.folgaReal : r.folga) : 0
+  const mudou = !!fecho && Math.abs(Math.max(0, agora) - fecho.folga) > 0.01
+  const refazer = async () => {
+    if (!fecho || !(await ui.confirmar({ titulo: 'Desfazer a divisão?', texto: 'As dívidas e as carteiras voltam ao que eram antes de dividir. Depois podes dividir outra vez com as contas de agora.', botao: 'Desfazer' }))) return
+    await apagar('fechos', fecho.id); ui.avisar('Divisão desfeita')
+    if (agora > 0) ui.abrir(`Dividir a folga de ${mes}`, (f) => <DividirFolga mes={r.mes} fechar={f} />)
+  }
   return <section className="rounded-3xl bg-painel p-6 text-sobre-painel sm:p-8">
     <h2 className="text-base font-semibold text-sobre-painel2">
       {fecho ? `Folga de ${mes}, já dividida` : emFalta ? (r.defice > 0 ? `Falta para ${mes}` : `${maiuscula(mes)} está coberto`) : r.rendimentoEstimado ? `Folga prevista para ${mes}` : `Folga de ${mes} por dividir`}
     </h2>
     <p className="mt-1 font-titulo text-5xl leading-tight font-extrabold sm:text-6xl">{eur(fecho ? fecho.folga : emFalta ? r.defice : r.folga)}</p>
-    {emFalta
-      ? <p className="mt-2 max-w-prose text-sobre-painel2">Entram {eur(r.ordenado + r.cartao)}{r.rendimentoEstimado && ' (previsto)'} e saem {eur(r.planeadas + r.prestacoes)}.{r.coberto > 0 && ` Já cobriste ${eur(r.coberto)}.`}{r.defice > 0 && ' Podes cobrir o que falta com comissões ou rendimento extra.'}</p>
+    {emFalta && !fecho
+      ? <p className="mt-2 max-w-prose text-sobre-painel2">As contas de {mes} ({eur(r.planeadas + r.prestacoes)}) são mais do que o que entra ({eur(r.ordenado + r.cartaoNaFolga)}{r.rendimentoEstimado && ', previsto'}).{r.coberto > 0 && ` Já tapaste ${eur(r.coberto)} com outro dinheiro.`}{r.defice > 0 && ' Podes cobrir o que falta com comissões ou rendimento extra.'}</p>
       : <div className="mt-5 space-y-3"><Tira divisao={divisao} alta /><LegendaDivisao divisao={divisao} claro /></div>}
+    {mudou && <div className="mt-5 rounded-xl bg-aviso-fundo p-4 text-aviso">
+      <p>As contas de {mes} mudaram depois de dividires. {agora > 0 ? <>A folga agora é <strong>{eur(agora)}</strong>, não {eur(fecho!.folga)}.</> : <>Agora não sobra nada: faltam <strong>{eur(-agora)}</strong>.</>}</p>
+      <button type="button" onClick={() => void refazer()} className="mt-3 min-h-11 rounded-xl bg-sobre-painel px-4 font-semibold text-[#14264a] hover:bg-sobre-painel2">{agora > 0 ? 'Desfazer e dividir outra vez' : 'Desfazer a divisão'}</button>
+    </div>}
     <div className="mt-6 flex flex-wrap gap-3">
       {!fecho && r.rendimentoEstimado && <button type="button" onClick={registar} className="min-h-11 rounded-xl bg-sobre-painel px-4 font-semibold text-[#14264a] hover:bg-sobre-painel2">Registar ordenado</button>}
       {!fecho && !r.rendimentoEstimado && r.folga > 0 && <button type="button" onClick={() => ui.abrir(`Dividir a folga de ${mes}`, (f) => <DividirFolga mes={r.mes} fechar={f} />)} className="min-h-11 rounded-xl bg-sobre-painel px-4 font-semibold text-[#14264a] hover:bg-sobre-painel2">Dividir folga</button>}
@@ -99,11 +111,11 @@ export default function Inicio() {
             </li>
           })}</ul>
         </Seccao>}
-        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheste guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
+        {!doc.perfil.modulos.carteiras && guardadoAParte(doc) > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(guardadoAParte(doc))}</p><p className="text-tinta2">Dinheiro que puseste de parte: extras e a parte da folga para poupar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">
-            <div className="min-w-0 flex-1"><p>{p.regular.nome}</p><p className="text-sm text-tinta2">{p.data ? dataPT(p.data) : 'Dia por definir'}</p></div><strong className="font-semibold">{eur(p.valor)}</strong></li>)}</ul>
+            <div className="min-w-0 flex-1"><p>{p.regular.nome}</p>{emAtraso(p, hoje()) ? <p className="text-sm font-semibold text-sai">Em atraso desde {dataPT(p.data!)}</p> : <p className="text-sm text-tinta2">{p.data ? dataPT(p.data) : 'Dia por definir'}</p>}</div><strong className="font-semibold">{eur(p.valor)}</strong></li>)}</ul>
             : <Vazio>Está tudo pago.</Vazio>}
         </Seccao>
       </div>

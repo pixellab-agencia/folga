@@ -124,3 +124,15 @@ describe('revisão', () => {
     expect(perguntaOrdenado(d, { ano: 2030, mes: 3, dia: 13 })).toBeNull()
   })
 })
+
+describe('prestações em falta', () => {
+  it('sem juros é a divisão arredondada para cima', async () => {
+    const { prestacoesEmFalta } = await import('../src/lib/acoes')
+    expect(prestacoesEmFalta(1000, 100)).toBe(10)
+  })
+  it('com juros demora mais do que a divisão simples', async () => {
+    const { prestacoesEmFalta } = await import('../src/lib/acoes')
+    expect(prestacoesEmFalta(10000, 200, 12)).toBeGreaterThan(50)
+    expect(prestacoesEmFalta(1000, 5, 12)).toBe(Infinity)
+  })
+})

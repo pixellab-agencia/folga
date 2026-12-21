@@ -2,7 +2,7 @@
 import { apagar, gravar, lerDoc, novoId } from './armazem'
 import { aplicarAmortizacao, prestacaoDe } from './calculo'
 import { CARTEIRA_DO_DESTINO, dividasAtivas, dividasCalc, mesCorrente, pagamentosDoMes, saldoDivida, type PagamentoMes } from './estado'
-import { arred, hoje, mesDe, somaMeses } from './formato'
+import { arred, hoje, mesDe, nomeMes, somaMeses } from './formato'
 import { perguntaOrdenado } from './lembretes'
 import type { Aplicacao, Categoria, Destino, Divida, Divisao, Documento, TipoCarteira, TipoEntrada, UsoExtra } from './tipos'
 
@@ -17,9 +17,9 @@ export const tipoBase = (doc: Documento): TipoEntrada => (doc.perfil.modelo === 
 export const mesQuePaga = (tipo: TipoEntrada, data: string) =>
   (tipo === 'ordenado' || tipo === 'pensao' || tipo === 'subsidio_refeicao') && Number(data.slice(8, 10)) > 10 ? somaMeses(mesDe(data), 1) : mesDe(data)
 
-export async function marcarPago(p: PagamentoMes, mes: string) {
+export async function marcarPago(p: PagamentoMes, mes: string, valor = p.valor) {
   const r = p.regular
-  await gravar('despesas', { id: novoId(), data: hoje(), valor: p.valor, categoria: r.categoria, descricao: r.nome, carteiraOrigem: 'principal', regularId: r.id, mesRegular: mes, dividaId: r.dividaId })
+  await gravar('despesas', { id: novoId(), data: hoje(), valor, categoria: r.categoria, descricao: r.nome, carteiraOrigem: 'principal', regularId: r.id, mesRegular: mes, dividaId: r.dividaId })
 }
 export const porPagar = (doc: Documento, mes: string) => pagamentosDoMes(doc, mes).filter((p) => !p.pago && !p.regular.orcamento)
 
@@ -32,17 +32,34 @@ export async function registarGasto(valor: number, nome: string, categoria: Cate
   await gravar('despesas', { id: novoId(), data: hoje(), valor, categoria, descricao: nome, carteiraOrigem: cartao ? 'cartao_refeicao' : 'principal' })
 }
 
+/** Mês que um dinheiro recebido hoje vai pagar, como em `registarRecebido`. */
+export function mesDoRecebido(doc: Documento, tipo: TipoEntrada, data = hoje()): string {
+  const base = tipo === tipoBase(doc) || tipo === 'subsidio_refeicao'
+  const [ano, mm, dia] = data.split('-').map(Number)
+  const perguntado = tipo === tipoBase(doc) ? perguntaOrdenado(doc, { ano, mes: mm, dia }) : null
+  return perguntado ?? (base ? mesQuePaga(tipo, data) : mesCorrente(doc, data))
+}
+/** O ordenado (ou o cartão) que já foi registado para esse mês, para não o contar duas vezes. */
+export const jaRegistado = (doc: Documento, tipo: TipoEntrada, mes: string) =>
+  doc.entradas.find((e) => !e.apagado && !e.previsto && e.tipo === tipo && e.mesOrcamento === mes)
+/** Nome de um rendimento do mês, pelo mês que paga: o mesmo nome em todo o lado. */
+export const nomeRendimento = (tipo: TipoEntrada, mes: string) => `${NOME_ENTRADA[tipo]} para ${nomeMes(mes)}`
+
 /** Regista dinheiro recebido. Para um extra, `uso` diz se se guarda, se paga o crédito mais depressa ou se fica para gastar este mês. */
 export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: UsoExtra, data = hoje(), mes?: string) {
   const doc = lerDoc()!
   const base = tipo === tipoBase(doc) || tipo === 'subsidio_refeicao'
   const id = novoId()
   // Se a app está a perguntar pelo ordenado, a resposta fica nesse mês, mesmo que chegue noutro dia que não o habitual.
-  const [ano, mm, dia] = data.split('-').map(Number)
-  const perguntado = tipo === tipoBase(doc) ? perguntaOrdenado(doc, { ano, mes: mm, dia }) : null
-  const mesOrcamento = mes ?? perguntado ?? (base ? mesQuePaga(tipo, data) : mesCorrente(doc, data))
+  const mesOrcamento = mes ?? mesDoRecebido(doc, tipo, data)
+  // Uma previsão do mesmo rendimento passa a ser o valor recebido, em vez de contar duas vezes.
+  const previsto = base ? doc.entradas.find((e) => !e.apagado && e.previsto && e.tipo === tipo && e.mesOrcamento === mesOrcamento) : undefined
+  if (previsto) {
+    await gravar('entradas', { ...previsto, data, valorLiquido: valor, previsto: undefined })
+    return { mes: mesOrcamento, id: previsto.id }
+  }
   await gravar('entradas', {
-    id, tipo, data, valorLiquido: valor, mesOrcamento, descricao: NOME_ENTRADA[tipo],
+    id, tipo, data, valorLiquido: valor, mesOrcamento, descricao: base ? nomeRendimento(tipo, mesOrcamento) : NOME_ENTRADA[tipo],
     carteiraDestino: tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : uso === 'guardar' ? 'fundo_emergencia' : 'principal',
     usoExtra: base ? undefined : uso ?? 'mes',
   })
@@ -54,11 +71,21 @@ export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: U
   return { mes: mesOrcamento, id }
 }
 
-/** Número de prestações que faltam, sem juros. */
-export const prestacoesEmFalta = (saldo: number, prestacao: number) => (prestacao > 0 ? Math.ceil(arred(saldo) / prestacao - 1e-9) : Infinity)
+/** Número de prestações que faltam. Com juros, cada mês depois do primeiro soma os juros ao saldo, como na previsão das Dívidas. */
+export function prestacoesEmFalta(saldo: number, prestacao: number, taxaAnual = 0): number {
+  if (!(prestacao > 0)) return Infinity
+  if (!taxaAnual) return Math.ceil(arred(saldo) / prestacao - 1e-9)
+  let s = saldo, n = 0
+  while (s > 0.005) {
+    if (n > 0) s *= 1 + taxaAnual / 1200
+    s -= prestacao; n++
+    if (n > 1200) return Infinity
+  }
+  return n
+}
 /** Mês da última prestação, a contar da próxima. */
 export function mesDoFim(doc: Documento, d: Divida, extra = 0): string | null {
-  const n = prestacoesEmFalta(Math.max(0, saldoDivida(doc, d) - extra), d.prestacaoMensal)
+  const n = prestacoesEmFalta(Math.max(0, saldoDivida(doc, d) - extra), d.prestacaoMensal, d.taxaJuros)
   if (!Number.isFinite(n)) return null
   const pagaEste = pagamentosDoMes(doc, mesCorrente(doc, hoje())).some((p) => p.regular.dividaId === d.id && p.pago)
   return somaMeses(mesCorrente(doc, hoje()), Math.max(0, n - (pagaEste ? 0 : 1)))
@@ -71,7 +98,7 @@ export function mesesPoupados(doc: Documento, valor: number): number {
   return Math.max(0, ...ds.map((d) => {
     const extra = aplicacoes.find((a) => a.dividaId === d.id)?.valor ?? 0
     const s = saldoDivida(doc, d)
-    return prestacoesEmFalta(s, d.prestacaoMensal) - prestacoesEmFalta(Math.max(0, s - extra), d.prestacaoMensal)
+    return prestacoesEmFalta(s, d.prestacaoMensal, d.taxaJuros) - prestacoesEmFalta(Math.max(0, s - extra), d.prestacaoMensal, d.taxaJuros)
   }).filter(Number.isFinite))
 }
 
