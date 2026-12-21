@@ -4,12 +4,12 @@ import { apagar, gravar, lerDoc, novoId, useDoc } from '../lib/armazem'
 import { calcularFase, divisaoCerta, somaDivisao } from '../lib/calculo'
 import { atrasoAtual, carteirasEmUso, CATEGORIAS, disponiveisParaAmortizar, dividasAtivas, dividaTotal, mesCorrente, rendimentoPrevisto, resumoMes, saldoDivida, saldosCarteiras, vivos } from '../lib/estado'
 import { arred, eur, hoje, lerValor, maiuscula, mesDe, nomeMes, paraCampo, somaMeses } from '../lib/formato'
-import type { Categoria, Comissao, Despesa, Divida, Documento, Entrada, Frequencia, Regular, TipoCarteira, TipoEntrada } from '../lib/tipos'
+import { ENTRADAS_BASE, type Categoria, type Comissao, type Despesa, type Divida, type Documento, type Entrada, type Frequencia, type Regular, type TipoCarteira, type TipoEntrada } from '../lib/tipos'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, Caixa, CampoEuros, CampoTexto, Escolha, Formulario, Segmentos, useUi } from './base'
 import { EditorDivisao, useDivisao } from './divisao'
-import { ParaOndeVai } from './destino'
-import { mesQuePaga, NOME_ENTRADA, tipoBase } from '../lib/acoes'
+import { DividirExtra, ParaOndeVai } from './destino'
+import { apagarRecebido, mesQuePaga, NOME_ENTRADA, tipoBase } from '../lib/acoes'
 
 const CARTEIRAS = Object.entries(NOMES_CARTEIRA) as [TipoCarteira, string][]
 export const CATS = (Object.entries(CATEGORIAS) as [Categoria, string][]).filter(([k]) => k !== 'dividas')
@@ -85,17 +85,22 @@ export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar:
   const [previsto, setPrevisto] = useState(editar?.previsto ?? false)
   const [tentou, setTentou] = useState(false)
   const v = valorPositivo(valor)
-  return <Formulario texto={editar ? 'Guardar entrada' : 'Registar entrada'} enviar={() => {
+  return <Formulario texto={editar ? 'Guardar entrada' : 'Registar entrada'} enviar={async () => {
     setTentou(true)
     if (v === null || !data) return
     // Mantém o que este formulário não mostra (por exemplo, o que a pessoa escolheu fazer com um extra).
-    gravar('entradas', {
-      ...editar, id: editar?.id ?? novoId(), tipo, data, valorLiquido: v, valorBruto: valorPositivo(bruto) ?? undefined, mesOrcamento: mes,
-      carteiraDestino: tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : cart, projeto: tipo === 'extra' && comProjeto ? projeto : undefined,
+    const id = editar?.id ?? novoId(), destino: TipoCarteira = tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : cart
+    await gravar('entradas', {
+      ...editar, id, tipo, data, valorLiquido: v, valorBruto: valorPositivo(bruto) ?? undefined, mesOrcamento: mes,
+      carteiraDestino: destino, projeto: tipo === 'extra' && comProjeto ? projeto : undefined,
       descricao: desc.trim(), previsto: previsto || undefined,
     })
     ui.avisar(editar ? 'Entrada guardada' : 'Entrada registada'); fechar()
-  }} extra={editar && <BotaoApagar nome="a entrada" aoConfirmar={() => { apagar('entradas', editar.id); fechar() }} />}>
+    // Logo a seguir, para onde vai o dinheiro: o do mês paga as contas; um extra divide-se como uma comissão.
+    if (editar || previsto) return
+    if (ENTRADAS_BASE.includes(tipo) || tipo === 'subsidio_refeicao') ui.abrir(`Para onde vai o dinheiro de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
+    else if (destino === 'principal' && tipo !== 'juros') ui.abrir(`Para onde vão os ${eur(v)}`, (f) => <DividirExtra entradaId={id} fechar={f} />)
+  }} extra={editar && <BotaoApagar nome="a entrada" aoConfirmar={() => { void apagarRecebido(editar.id); fechar() }} />}>
     <Escolha rotulo="Tipo" valor={tipo} opcoes={tiposEntrada(doc, editar?.tipo)} mudar={(t) => { setTipo(t); if (data) setMes(mesQuePaga(t, data)) }} />
     <CampoEuros rotulo="Valor líquido" valor={valor} mudar={setValor} autoFocus erro={tentou && v === null ? ERRO_VALOR : null} />
     {tipo === 'ordenado' && <CampoEuros rotulo="Valor bruto (opcional)" valor={bruto} mudar={setBruto} />}
