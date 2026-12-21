@@ -15,7 +15,7 @@ export default function Comissao() {
   const cobrir = cobre ? Math.min(valor, defice) : 0
   const e = useDivisao(arred(valor - cobrir), doc.regras.comissoes, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, mesDe(data || hoje()) < mes ? mes : mesDe(data || hoje())))
   const erro = tentou && !valor ? 'Escreve o valor que recebeste, por exemplo 250.' : null
-  return <Pagina titulo="Registar comissão">
+  return <Pagina titulo="Registar comissão" acao={<Botao tom="texto" onClick={() => ir('inicio')}>Cancelar</Botao>}>
     <form noValidate className="grid gap-6 lg:grid-cols-2 lg:items-start" onSubmit={(x) => {
       x.preventDefault(); setTentou(true)
       if (!valor || !data || e.erro || !divisaoCerta(arred(valor - cobrir), e.divisao)) return

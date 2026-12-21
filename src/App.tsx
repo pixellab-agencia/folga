@@ -38,7 +38,7 @@ function Registar({ fechar }: { fechar: () => void }) {
     ...(doc.perfil.modulos.comissoes ? [['Comissão', 'Divide-se pelas tuas regras', Coins, () => { fechar(); ir('comissao') }] as [string, string, LucideIcon, () => void]] : []),
     ['Despesa', 'Compras e outros gastos', ReceiptText, () => ui.abrir('Registar despesa', (f) => <FormDespesa fechar={f} />)],
     ...(doc.perfil.modelo !== 'avancado' ? [['Recebi dinheiro', 'Ordenado, subsídios, horas extra, prémios', HandCoins, () => ui.abrir('Recebi dinheiro', (f) => <Recebi fechar={f} />)] as [string, string, LucideIcon, () => void]] : []),
-    ['Entrada', 'Ordenado, cartão ou rendimento extra', ArrowDownLeft, () => ui.abrir('Registar entrada', (f) => <FormEntrada fechar={f} />)],
+    ['Entrada', 'Com data, mês e carteira à escolha', ArrowDownLeft, () => ui.abrir('Registar entrada', (f) => <FormEntrada fechar={f} />)],
   ]
   return <ul className="space-y-2">{op.map(([t, n, I, f]) => <li key={t}><button type="button" onClick={f} className="flex min-h-16 w-full items-center gap-4 rounded-2xl bg-suave px-4 text-left hover:bg-linha"><I className="size-6 text-acao" aria-hidden /><span><span className="block font-semibold">{t}</span><span className="block text-sm text-tinta2">{n}</span></span></button></li>)}</ul>
 }

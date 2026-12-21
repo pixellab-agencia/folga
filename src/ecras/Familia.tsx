@@ -100,18 +100,20 @@ export async function voltarMinhaConta() {
 function NovoConvite() {
   const doc = useDoc()
   const [nome, setNome] = useState(''), [email, setEmail] = useState(''), [meu, setMeu] = useState(doc.perfil.nome)
-  const [erro, setErro] = useState<string | null>(null), [codigo, setCodigo] = useState<string | null>(null), [espera, setEspera] = useState(false)
+  const [erro, setErro] = useState<string | null>(null), [erroNome, setErroNome] = useState<string | null>(null), [codigo, setCodigo] = useState<string | null>(null), [espera, setEspera] = useState(false)
   if (codigo) return <PartilharConvite codigo={codigo} nome={nome} meuNome={meu} />
   return <Formulario texto={espera ? 'A criar…' : 'Criar link de convite'} enviar={async () => {
     if (espera) return
-    if (!nome.trim() || !meu.trim()) return setErro('Escreve os dois nomes.')
+    setErroNome(null); setErro(null)
+    if (!meu.trim()) return setErroNome('meu')
+    if (!nome.trim()) return setErroNome('nome')
     if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreve o e-mail dessa pessoa.')
     setEspera(true); setErro(null)
     try { setCodigo(await criarConvite(nome.trim(), email, meu.trim())); void recarregarFamilia() }
     catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
   }}>
-    <CampoTexto rotulo="O teu nome, como a pessoa te conhece" valor={meu} mudar={setMeu} autoComplete="given-name" />
-    <CampoTexto rotulo="Nome de quem convida" valor={nome} mudar={setNome} autoComplete="off" placeholder="Por exemplo: Mãe" />
+    <CampoTexto rotulo="O teu nome, como a pessoa te conhece" valor={meu} mudar={setMeu} autoComplete="given-name" erro={erroNome === 'meu' ? 'Escreve o teu nome.' : null} />
+    <CampoTexto rotulo="Nome da pessoa que convidas" valor={nome} mudar={setNome} autoComplete="off" placeholder="Por exemplo: Mãe" erro={erroNome === 'nome' ? 'Escreve o nome da pessoa que convidas.' : null} />
     <CampoTexto rotulo="E-mail dessa pessoa" tipo="email" valor={email} mudar={setEmail} autoComplete="off" erro={erro}
       ajuda="Só esse e-mail consegue criar conta com este link. O link vale 14 dias e só se usa uma vez." />
   </Formulario>

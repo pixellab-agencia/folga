@@ -9,6 +9,9 @@ import { FormAmortizar, FormDivida } from '../ui/formularios'
 export default function Dividas() {
   const doc = useDoc(), ui = useUi()
   const ds = dividasAtivas(doc), total = dividaTotal(doc)
+  // Uma dívida com juros mais altos que vem depois na ordem de amortizar: o que se paga a mais vai primeiro para a mais barata.
+  const juroMaisAlto = (d: (typeof ds)[number]) => ds.filter((o) => o.id !== d.id && saldoDivida(doc, o) > 0 && (o.taxaJuros ?? 0) > (d.taxaJuros ?? 0) && o.prioridadeAmortizacao > d.prioridadeAmortizacao)
+    .sort((x, y) => (y.taxaJuros ?? 0) - (x.taxaJuros ?? 0))[0]
   // Sem dividir a folga não há amortizações extra previstas: mostra-se só a coluna das prestações.
   const extra = doc.perfil.modulos.divisao
   const sem = projetarDeHoje(doc, hoje(), 0, 120, true), com = extra ? projetarDeHoje(doc, hoje(), 0, 120) : sem
@@ -33,9 +36,10 @@ export default function Dividas() {
           <p className="mt-1 mb-2 text-sm text-tinta2">Pagaste {eur(Math.max(0, d.saldoInicial - s))} de {eur(d.saldoInicial)}</p>
           <Barra valor={d.saldoInicial - s} max={d.saldoInicial} cor={COR('amortizar')} rotulo={`Parte paga de ${d.nome}`} />
           <dl className="my-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-            {[['Prestação', eur(d.prestacaoMensal)], ['Dia do débito', d.diaDeDebito ?? 'Por definir'], ['Ordem a amortizar', d.prioridadeAmortizacao], ...(d.taxaJuros ? [['Juros por ano', `${String(d.taxaJuros).replace('.', ',')}%`]] : [])].map(([n, v]) => <div key={n}><dt className="text-sm text-tinta2">{n}</dt><dd className="font-semibold">{v}</dd></div>)}
+            {[['Prestação', eur(d.prestacaoMensal)], ['Dia do débito', d.diaDeDebito ?? 'Por definir'], ['Ordem para pagar mais depressa', `${d.prioridadeAmortizacao}.ª`], ...(d.taxaJuros ? [['Juros por ano', `${String(d.taxaJuros).replace('.', ',')}%`]] : [])].map(([n, v]) => <div key={n}><dt className="text-sm text-tinta2">{n}</dt><dd className="font-semibold">{v}</dd></div>)}
           </dl>
           {a > 0 && <div className="mb-4"><Aviso>Tens {eur(a)} em atraso.</Aviso></div>}
+          {s > 0 && juroMaisAlto(d) && <p className="mb-4 rounded-xl bg-suave p-3 text-sm">{juroMaisAlto(d)!.nome} tem juros mais altos ({String(juroMaisAlto(d)!.taxaJuros).replace('.', ',')}%) mas vem depois na ordem. Pagar primeiro a de juros mais altos costuma poupar mais.</p>}
           {s > 0 && <Botao tom="secundario" className="w-full" onClick={() => ui.abrir(`Amortizar ${d.nome}`, (f) => <FormAmortizar divida={d} fechar={f} />)}>Amortizar</Botao>}
           <details className="mt-4"><summary className="min-h-11 py-2 font-semibold">Histórico ({h.length})</summary>
             {h.length ? <ul className="divide-y divide-linha">{h.map((x) => <li key={`${x.origem}${x.id}`} className="flex items-center justify-between gap-3 py-2.5"><div><p>{x.tipo}</p><p className="text-sm text-tinta2">{dataPT(x.data)}</p></div>

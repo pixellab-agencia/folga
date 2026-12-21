@@ -9,7 +9,7 @@ import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, Caixa, CampoEuros, CampoTexto, Escolha, Formulario, Segmentos, useUi } from './base'
 import { EditorDivisao, useDivisao } from './divisao'
 import { DividirExtra, ParaOndeVai } from './destino'
-import { apagarRecebido, mesQuePaga, NOME_ENTRADA, tipoBase } from '../lib/acoes'
+import { apagarRecebido, jaRegistado, mesQuePaga, NOME_ENTRADA, nomeRendimento, tipoBase } from '../lib/acoes'
 
 const CARTEIRAS = Object.entries(NOMES_CARTEIRA) as [TipoCarteira, string][]
 export const CATS = (Object.entries(CATEGORIAS) as [Categoria, string][]).filter(([k]) => k !== 'dividas')
@@ -88,6 +88,8 @@ export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar:
   return <Formulario texto={editar ? 'Guardar entrada' : 'Registar entrada'} enviar={async () => {
     setTentou(true)
     if (v === null || !data) return
+    const repetido = !editar && !previsto && (ENTRADAS_BASE.includes(tipo) || tipo === 'subsidio_refeicao') ? jaRegistado(doc, tipo, mes) : undefined
+    if (repetido && !(await ui.confirmar({ titulo: `Já registaste ${NOME_ENTRADA[tipo].toLowerCase()} para ${nomeMes(mes, false)}`, texto: `Registaste ${eur(repetido.valorLiquido)} no dia ${Number(repetido.data.slice(8, 10))}. Se é o mesmo dinheiro, cancela e edita esse registo em Entradas. Se é outro, regista também.`, botao: 'Registar outro' }))) return
     // Mantém o que este formulário não mostra (por exemplo, o que a pessoa escolheu fazer com um extra).
     const id = editar?.id ?? novoId(), destino: TipoCarteira = tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : cart
     await gravar('entradas', {
@@ -128,31 +130,35 @@ export function FormOrdenado({ fechar, mes }: { fechar: () => void; mes: string 
   return <Formulario texto={`Registar ${nomeTipo}`} enviar={async () => {
     setTentou(true)
     if (vo === null || vs === null || vs < 0 || !data) return
-    const nome = nomeMes(somaMeses(mes, -1))
-    await gravar('entradas', { ...o0, id: o0?.id ?? novoId(), tipo, data, valorLiquido: vo, carteiraDestino: 'principal', mesOrcamento: mes, descricao: tipo === 'ordenado' ? `Ordenado de ${nome}` : NOME_ENTRADA[tipo], previsto: undefined })
+    await gravar('entradas', { ...o0, id: o0?.id ?? novoId(), tipo, data, valorLiquido: vo, carteiraDestino: 'principal', mesOrcamento: mes, descricao: nomeRendimento(tipo, mes), previsto: undefined })
     // Sem cartão refeição (ou a zero e sem registo anterior), não se grava uma entrada vazia.
-    if (comCartao && (vs! > 0 || s0)) await gravar('entradas', { ...s0, id: s0?.id ?? novoId(), tipo: 'subsidio_refeicao', data, valorLiquido: vs!, carteiraDestino: 'cartao_refeicao', mesOrcamento: mes, descricao: `Cartão refeição de ${nome}`, previsto: undefined })
+    if (comCartao && (vs! > 0 || s0)) await gravar('entradas', { ...s0, id: s0?.id ?? novoId(), tipo: 'subsidio_refeicao', data, valorLiquido: vs!, carteiraDestino: 'cartao_refeicao', mesOrcamento: mes, descricao: `Cartão refeição para ${nomeMes(mes)}`, previsto: undefined })
     ui.avisar(`${NOME_ENTRADA[tipo]} registado`); fechar()
     ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
   }}>
     <p className="text-tinta2">Este dinheiro paga {nomeMes(mes)}.</p>
-    <CampoEuros rotulo={tipo === 'pensao' ? 'Pensão líquida recebida' : `${NOME_ENTRADA[tipo]} líquido recebido`} valor={ord} mudar={setOrd} autoFocus erro={tentou && vo === null ? ERRO_VALOR : null} />
-    {comCartao && <CampoEuros rotulo="Cartão refeição carregado" valor={sub} mudar={setSub} erro={tentou && (vs === null || vs < 0) ? 'Escreve um valor, ou 0 se não recebeste.' : null} />}
+    <CampoEuros rotulo={tipo === 'pensao' ? 'Pensão líquida recebida' : `${NOME_ENTRADA[tipo]} líquido recebido`} valor={ord} mudar={setOrd} autoFocus erro={tentou && vo === null ? ERRO_VALOR : null}
+      ajuda={o0 ? `Já tinhas registado ${eur(o0.valorLiquido)} para ${nomeMes(mes, false)}: ao guardar, corriges esse valor.` : 'Proposta: o valor previsto nas Definições. Confirma com o que entrou na conta.'} />
+    {comCartao && <CampoEuros rotulo="Cartão refeição carregado" valor={sub} mudar={setSub} erro={tentou && (vs === null || vs < 0) ? 'Escreve um valor, ou 0 se não recebeste.' : null} ajuda={s0 ? undefined : 'Proposta: o valor previsto. Confirma no cartão.'} />}
     <CampoTexto rotulo="Data" tipo="date" valor={data} mudar={setData} erro={tentou && !data ? 'Escolhe a data.' : null} />
   </Formulario>
 }
 
 /** De onde vem a folga, linha a linha. */
 export function Conta({ r, base = 'planeadas', total = 'Folga' }: { r: ReturnType<typeof resumoMes>; base?: 'planeadas' | 'reais'; total?: string }) {
+  const cartao = base === 'reais' ? r.cartaoNaFolgaReal : r.cartaoNaFolga
   const linhas: [string, string][] = [
-    ['Rendimento líquido', eur(r.ordenado)], ...(r.cartao ? [['Cartão refeição', `+ ${eur(r.cartao)}`] as [string, string]] : []),
-    base === 'reais' ? ['Despesas reais', `− ${eur(r.reais)}`] : ['Despesas previstas', `− ${eur(r.planeadas)}`],
+    ['Rendimento líquido', eur(r.ordenado)], ...(cartao ? [['Cartão refeição (para comida)', `+ ${eur(cartao)}`] as [string, string]] : []),
+    ...(base === 'reais' ? [['Despesas já feitas', `− ${eur(r.reais)}`], ['Contas que ainda faltam pagar', `− ${eur(r.porPagarContas)}`]] as [string, string][] : [['Despesas previstas', `− ${eur(r.planeadas)}`] as [string, string]]),
     ['Prestações das dívidas', `− ${eur(r.prestacoes)}`],
   ]
-  return <dl>
+  const fica = arred(r.cartao - cartao)
+  return <div><dl>
     {linhas.map(([n, v]) => <div key={n} className="flex justify-between gap-4 py-1"><dt className="text-tinta2">{n}</dt><dd className="whitespace-nowrap">{v}</dd></div>)}
     <div className="mt-1 flex justify-between gap-4 border-t border-linha pt-2 font-bold"><dt>{total}</dt><dd className="whitespace-nowrap">{eur(base === 'reais' ? r.folgaReal : r.folga)}</dd></div>
   </dl>
+    {fica > 0.005 && <p className="mt-2 text-sm text-tinta2">Os outros {eur(fica)} do cartão refeição ficam no cartão: só servem para comida, por isso não se dividem.</p>}
+  </div>
 }
 
 export function DividirFolga({ fechar, mes }: { fechar: () => void; mes: string }) {
@@ -163,7 +169,7 @@ export function DividirFolga({ fechar, mes }: { fechar: () => void; mes: string 
   const e = useDivisao(Math.max(0, folga), doc.regras.folga, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, mes))
   const principal = saldosCarteiras(doc).principal
   return <div className="space-y-4">
-    <Segmentos rotulo="Despesas a usar" valor={base} mudar={setBase} opcoes={[['planeadas', 'Despesas previstas'], ['reais', 'Despesas reais']]} />
+    <Segmentos rotulo="Despesas a usar" valor={base} mudar={setBase} opcoes={[['planeadas', 'Pelo previsto'], ['reais', 'Pelo que já gastaste']]} />
     <Conta r={r} base={base} />
     {folga <= 0 ? <Aviso>Este mês não há folga para dividir.</Aviso> : <>
       <EditorDivisao doc={doc} e={e} tabela={doc.regras.folga} nomeRegra="Regras da folga" />
@@ -176,9 +182,9 @@ export function DividirFolga({ fechar, mes }: { fechar: () => void; mes: string 
   </div>
 }
 
-export function FormTransferencia({ fechar, de: de0 = 'fundo_emergencia', para: para0 = 'principal', valor: v0, mesCoberto }: { fechar: () => void; de?: TipoCarteira; para?: TipoCarteira; valor?: number; mesCoberto?: string }) {
+export function FormTransferencia({ fechar, de: de0 = 'principal', para: para0, valor: v0, mesCoberto }: { fechar: () => void; de?: TipoCarteira; para?: TipoCarteira; valor?: number; mesCoberto?: string }) {
   const doc = useDoc(), ui = useUi(), s = saldosCarteiras(doc)
-  const [de, setDe] = useState(de0), [para, setPara] = useState(para0), [valor, setValor] = useState(v0 ? paraCampo(v0) : ''), [tentou, setTentou] = useState(false)
+  const [de, setDe] = useState(de0), [para, setPara] = useState<TipoCarteira>(para0 ?? (mesCoberto ? 'principal' : 'fundo_emergencia')), [valor, setValor] = useState(v0 ? paraCampo(v0) : ''), [tentou, setTentou] = useState(false)
   const v = valorPositivo(valor)
   const erro = v === null ? ERRO_VALOR : v > s[de] + 0.005 ? `Só tens ${eur(s[de])} em ${NOMES_CARTEIRA[de]}.` : null
   const semCartao = CARTEIRAS.filter(([k]) => k !== 'cartao_refeicao')
@@ -293,7 +299,7 @@ export function FormDivida({ fechar, editar }: { fechar: () => void; editar?: Di
       <CampoEuros rotulo="Prestação mensal" valor={prest} mudar={setPrest} erro={mau(vp)} />
       <CampoTexto rotulo="Dia do débito" valor={d} mudar={setD} placeholder="Por definir" erro={tentou && dd === undefined ? ERRO_DIA : null} />
       <CampoEuros rotulo="Juros por ano" sufixo="%" valor={juros} mudar={setJuros} erro={mau(vj)} />
-      <CampoTexto rotulo="Ordem a amortizar" valor={prio} mudar={setPrio} erro={tentou && !(pr > 0) ? 'Escreve 1, 2, 3…' : null} />
+      <CampoTexto rotulo="Ordem para pagar mais depressa" valor={prio} mudar={setPrio} erro={tentou && !(pr > 0) ? 'Escreve 1, 2, 3…' : null} ajuda="A 1 recebe primeiro o dinheiro extra. Costuma compensar pôr primeiro a de juros mais altos." />
       <CampoEuros rotulo="Em atraso" valor={atraso} mudar={setAtraso} erro={mau(va)} />
     </div>
   </Formulario>

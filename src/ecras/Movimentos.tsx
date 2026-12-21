@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 import { apagar, useDoc } from '../lib/armazem'
-import { CATEGORIAS, gastoDoTeto, grupoEntrada, mediaMensal, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, saldoDivida, vivos, type PagamentoMes } from '../lib/estado'
+import { CATEGORIAS, emAtraso, gastoDoTeto, grupoEntrada, mediaMensal, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, saldoDivida, vivos, type PagamentoMes } from '../lib/estado'
 import { arred, dataPT, eur, hoje, mesDe, nomeMes } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Categoria, Regular } from '../lib/tipos'
@@ -111,15 +111,15 @@ export function Pagamentos() {
       return
     }
     await marcarPago(p, mes)
-    ui.avisar(`${r.nome} pago`)
+    ui.avisar(`Pago: ${r.nome}`)
   }
   return <Pagina titulo="Pagamentos regulares" acao={<BotaoNovo onClick={novo}>Novo pagamento</BotaoNovo>}>
     <div className="flex flex-wrap items-center gap-3"><Segmentos rotulo="Vista" valor={vista} mudar={setVista} opcoes={[['mes', 'Pagar no mês'], ['todos', 'Gerir todos']]} />{vista === 'mes' && <SeletorMes mes={mes} mudar={setMes} />}</div>
     {vista === 'todos' ? <GerirRegulares novo={novo} editar={editar} /> : <>
-    <Seccao titulo="Para pagar">
+    <Seccao titulo="Contas do mês">
       {unicos.length ? <ul className="divide-y divide-linha">{unicos.map((p) => <li key={p.regular.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
         <button type="button" onClick={() => editar(p.regular)} className="min-w-0 basis-full rounded-lg text-left hover:underline sm:flex-1 sm:basis-0"><span className="block">{p.regular.nome}</span>
-          <span className="block text-sm text-tinta2">{[p.pago ? `Pago em ${dataPT(p.pago.data)}` : p.data ? `Vence a ${dataPT(p.data)}` : 'Dia por definir', p.regular.dividaId ? 'prestação' : categoriaSeDifere(p.regular)].filter(Boolean).join(', ')}</span></button>
+          <span className={`block text-sm ${emAtraso(p, hoje()) ? 'font-semibold text-sai' : 'text-tinta2'}`}>{[p.pago ? `Pago em ${dataPT(p.pago.data)}` : emAtraso(p, hoje()) ? `Em atraso: venceu a ${dataPT(p.data!)}` : p.data ? `Vence a ${dataPT(p.data)}` : 'Dia por definir', p.regular.dividaId ? 'prestação' : categoriaSeDifere(p.regular)].filter(Boolean).join(', ')}</span></button>
         <strong className="flex-1 font-semibold sm:flex-none">{eur(p.valor)}</strong>
         {p.pago ? <Botao tom="secundario" onClick={() => alternar(p)}><Undo2 className="size-4" />Pago</Botao> : <Botao onClick={() => alternar(p)}><Check className="size-4" />Marcar pago</Botao>}
       </li>)}</ul> : <Vazio acao={<Botao tom="secundario" onClick={novo}>Novo pagamento</Botao>}>Não há pagamentos em {nomeMes(mes)}.</Vazio>}

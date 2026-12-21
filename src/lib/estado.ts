@@ -93,6 +93,9 @@ export function pagamentosDoMes(doc: Documento, mes: string): PagamentoMes[] {
   return l.sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9'))
 }
 
+/** Conta com data de pagamento já passada e ainda por pagar. */
+export const emAtraso = (p: PagamentoMes, hojeIso: string) => !p.pago && !p.regular.orcamento && !!p.data && p.data < hojeIso
+
 // ---------- Mês ----------
 export const CATEGORIAS: Record<Categoria, string> = {
   renda: 'Renda', alimentacao: 'Alimentação', servicos: 'Água, luz e internet', transportes: 'Transportes',
@@ -104,6 +107,10 @@ export const despesasDoMes = (doc: Documento, mes: string) => vivos(doc.despesas
 
 export interface ResumoMes {
   mes: string; ordenado: number; cartao: number; rendimentoEstimado: boolean; planeadas: number; reais: number
+  /** Parte do cartão refeição que paga comida prevista (ou já gasta). O resto fica no cartão: não se divide nem amortiza. */
+  cartaoNaFolga: number; cartaoNaFolgaReal: number
+  /** Contas do mês (sem prestações) que ainda faltam pagar, com o que resta dos limites de gasto. */
+  porPagarContas: number
   prestacoes: number; folga: number; folgaReal: number; coberto: number; defice: number
 }
 // ---------- Rendimentos previstos ----------
@@ -141,15 +148,22 @@ export function resumoMes(doc: Documento, mes: string): ResumoMes {
   const pag = pagamentosDoMes(doc, mes)
   const planeadas = soma(pag.filter((p) => !p.regular.dividaId), (p) => p.valor)
   const prestacoes = soma(pag.filter((p) => p.regular.dividaId), (p) => p.valor)
-  const reais = soma(despesasDoMes(doc, mes).filter((d) => d.categoria !== 'dividas' && doOrcamento(d.carteiraOrigem)), (d) => d.valor)
-  const folga = calcularFolga({ ordenado, cartao, despesas: planeadas, prestacoes })
-  const folgaReal = calcularFolga({ ordenado, cartao, despesas: reais, prestacoes })
+  const desp = despesasDoMes(doc, mes).filter((d) => d.categoria !== 'dividas' && doOrcamento(d.carteiraOrigem))
+  const reais = soma(desp, (d) => d.valor)
+  // «Despesas reais» a meio do mês: o que já saiu mais o que ainda falta pagar, para não dividir o dinheiro da renda.
+  const porPagarContas = soma(pag.filter((p) => !p.pago && !p.regular.dividaId), (p) => (p.regular.orcamento ? Math.max(0, p.valor - gastoDoTeto(doc, p.regular, mes)) : p.valor))
+  const alimPrevista = soma(pag.filter((p) => !p.regular.dividaId && p.regular.categoria === 'alimentacao'), (p) => p.valor)
+  const alimReal = arred(soma(desp.filter((d) => d.categoria === 'alimentacao'), (d) => d.valor) +
+    soma(pag.filter((p) => !p.pago && !p.regular.dividaId && p.regular.categoria === 'alimentacao'), (p) => (p.regular.orcamento ? Math.max(0, p.valor - gastoDoTeto(doc, p.regular, mes)) : p.valor)))
+  const cartaoNaFolga = Math.min(cartao, alimPrevista), cartaoNaFolgaReal = Math.min(cartao, alimReal)
+  const folga = calcularFolga({ ordenado, cartao: cartaoNaFolga, despesas: planeadas, prestacoes })
+  const folgaReal = calcularFolga({ ordenado, cartao: cartaoNaFolgaReal, despesas: arred(reais + porPagarContas), prestacoes })
   const coberto = arred(
     soma(vivos(doc.comissoes).filter((c) => c.cobertura?.mes === mes), (c) => c.cobertura!.valor) +
     soma(vivos(doc.transferencias).filter((t) => t.mesCoberto === mes), (t) => t.valor) +
     soma(ent.filter(extraParaOMes), (e) => e.valorLiquido))
   return {
-    mes, ordenado, cartao, planeadas, reais, prestacoes, folga, folgaReal, coberto,
+    mes, ordenado, cartao, cartaoNaFolga, cartaoNaFolgaReal, porPagarContas, planeadas, reais, prestacoes, folga, folgaReal, coberto,
     rendimentoEstimado: !ord.length || (!sub.length && prev.cartao > 0) || [...ord, ...sub].some((e) => e.previsto),
     defice: folga < 0 ? Math.max(0, arred(-folga - coberto)) : 0,
   }
@@ -182,7 +196,8 @@ export function projetarPlano(doc: Documento, comissao: number, meses = 12, semE
   const inicio = doc.config.mesInicio
   return projetar({
     inicio, meses, comissao, semExtra, regras: doc.regras,
-    rendimento: (m) => { const p = rendimentoPrevisto(doc, m); return p.base + p.cartao },
+    // O cartão refeição só conta até ao que está previsto gastar em comida: o resto não se pode amortizar nem poupar.
+    rendimento: (m) => { const p = rendimentoPrevisto(doc, m); return p.base + Math.min(p.cartao, soma(vivos(doc.regulares).filter((r) => !r.dividaId && r.categoria === 'alimentacao' && aplicaNoMes(r, m)), (r) => r.valor)) },
     despesas: (m) => soma(vivos(doc.regulares).filter((r) => !r.dividaId && aplicaNoMes(r, m)), (r) => r.valor),
     dividas: dividasAtivas(doc).map((d) => ({ id: d.id, saldo: d.saldoInicial, prestacao: d.prestacaoMensal, prioridade: d.prioridadeAmortizacao, taxaJuros: d.taxaJuros })),
   })
@@ -199,7 +214,7 @@ export function projetarDeHoje(doc: Documento, hojeIso: string, comissao: number
     inicio, meses, comissao, semExtra, jaPagas, regras: doc.regras,
     // Prestações do mês já fechado que ainda falta pagar contam como pagas antes de avançar.
     dividas: fechado ? disponiveisParaAmortizar(doc, corrente) : dividasCalc(doc),
-    rendimento: (m) => { const r = resumoMes(doc, m); return r.ordenado + r.cartao },
+    rendimento: (m) => { const r = resumoMes(doc, m); return r.ordenado + r.cartaoNaFolga },
     despesas: (m) => resumoMes(doc, m).planeadas,
     saldos: { poupanca: s.fundo_emergencia, investido: s.investimento, lazer: s.lazer, reserva: s.reserva_irs },
   })
@@ -219,6 +234,9 @@ export function podeGastar(doc: Documento, mes: string): PodeGastar {
   const estimado = !base.length || base.some((e) => e.previsto)
   return { valor: arred(rendimento + extras - gasto - falta), rendimento, extras, gasto, faltaPagar: falta, estimado }
 }
+
+/** Dinheiro posto de parte, fora da conta principal e do cartão: fundo, investimento, lazer e reserva. */
+export const guardadoAParte = (doc: Documento) => { const s = saldosCarteiras(doc); return arred(s.fundo_emergencia + s.investimento + s.lazer + s.reserva_irs) }
 
 // ---------- Partes da app ----------
 /** Carteiras que a pessoa usa: sem o módulo de carteiras só há a conta (e o cartão refeição, se o tiver). */

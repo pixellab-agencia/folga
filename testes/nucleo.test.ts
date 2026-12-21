@@ -77,10 +77,26 @@ describe('estado derivado', () => {
     const doc: Documento = { ...exemplo(), entradas: [
       { id: 'o', upd: 1, data: '2029-12-31', tipo: 'ordenado', descricao: '', valorLiquido: 400, carteiraDestino: 'principal', mesOrcamento: '2030-01' },
       { id: 's', upd: 1, data: '2029-12-31', tipo: 'subsidio_refeicao', descricao: '', valorLiquido: 50, carteiraDestino: 'cartao_refeicao', mesOrcamento: '2030-01' }] }
-    expect(resumoMes(doc, '2030-01')).toMatchObject({ folga: -100, defice: 100, rendimentoEstimado: false })
+    // O cartão refeição não paga a renda: sem comida prevista, não entra na folga.
+    expect(resumoMes(doc, '2030-01')).toMatchObject({ folga: -150, defice: 150, rendimentoEstimado: false })
     const com = { ...doc, comissoes: [{ ...comissao(doc, 40), valorLiquidoRecebido: 100, cobertura: { mes: '2030-01', valor: 60 } }] }
-    expect(resumoMes(com, '2030-01').defice).toBe(40)
+    expect(resumoMes(com, '2030-01').defice).toBe(90)
     expect(saldosCarteiras(com).principal).toBe(460)
+  })
+  it('o cartão refeição só entra na folga até à comida prevista', () => {
+    const base = exemplo()
+    const doc: Documento = { ...base, regulares: [...base.regulares, { id: 'al', upd: 1, nome: 'Supermercado', valor: 30, frequencia: 'mensal', diaDoMes: null, categoria: 'alimentacao', ativo: true, dataInicio: '2030-01-01', orcamento: true }],
+      entradas: [
+        { id: 'o', upd: 1, data: '2029-12-31', tipo: 'ordenado', descricao: '', valorLiquido: 1000, carteiraDestino: 'principal', mesOrcamento: '2030-01' },
+        { id: 's', upd: 1, data: '2029-12-31', tipo: 'subsidio_refeicao', descricao: '', valorLiquido: 50, carteiraDestino: 'cartao_refeicao', mesOrcamento: '2030-01' }] }
+    // 1000 + 30 (cartão que paga a comida) − 500 − 30 − 50 de prestações
+    expect(resumoMes(doc, '2030-01')).toMatchObject({ cartaoNaFolga: 30, folga: 450 })
+  })
+  it('despesas reais contam as contas que ainda faltam pagar', () => {
+    const doc: Documento = { ...exemplo(), entradas: [{ id: 'o', upd: 1, data: '2029-12-31', tipo: 'ordenado', descricao: '', valorLiquido: 1000, carteiraDestino: 'principal', mesOrcamento: '2030-01' }],
+      despesas: [{ id: 'd', upd: 1, data: '2030-01-03', valor: 20, categoria: 'lazer', descricao: '', carteiraOrigem: 'principal' }] }
+    // A renda (500) ainda não foi paga: a folga real não a pode dividir.
+    expect(resumoMes(doc, '2030-01')).toMatchObject({ porPagarContas: 500, folgaReal: 430 })
   })
   it('folga negativa não é dividida na projeção', () => {
     const [l] = projetar({ inicio: '2030-01', meses: 1, rendimento: () => 10, despesas: () => 50, dividas: [], regras: R, comissao: 0 })
