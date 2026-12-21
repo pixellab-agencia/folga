@@ -16,10 +16,13 @@ import { Conta } from './Acesso'
 function Topo({ titulo, voltar = true }: { titulo: string; voltar?: boolean }) {
   return <header className="mb-5 flex items-center gap-2">
     {voltar && <button type="button" onClick={() => ir('inicio')} aria-label="Voltar ao início" className="-ml-2 flex size-14 items-center justify-center rounded-2xl hover:bg-suave"><ChevronLeft className="size-8" /></button>}
-    <h1 className="text-3xl">{titulo}</h1>
+    <h1 className="min-w-0 text-3xl break-words">{titulo}</h1>
   </header>
 }
-const Moldura = ({ children }: { children: React.ReactNode }) => <main className="mx-auto w-full max-w-xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-12">{children}</main>
+const Moldura = ({ children }: { children: React.ReactNode }) => <main className="mx-auto w-full max-w-xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-12 break-words">{children}</main>
+
+/** O número grande ocupa a largura do ecrã sem a passar: quanto mais algarismos, mais pequena a letra. */
+const tamanhoNumero = (t: string) => `min(3.75rem, calc((100vw - 5rem) / ${(t.length * 0.55).toFixed(2)}))`
 
 export function InicioSimples() {
   const doc = useDoc(), ui = useUi()
@@ -27,9 +30,9 @@ export function InicioSimples() {
   const ultimo = `${diasNoMes(mes)} de ${nomeMes(mes, false)}`, guardado = saldosCarteiras(doc).fundo_emergencia
   return <Moldura>
     <div className="space-y-5">
-      <section className="rounded-3xl bg-painel p-6 text-sobre-painel">
+      <section className="rounded-3xl bg-painel p-5 text-sobre-painel sm:p-6">
         <h1 className="text-lg font-semibold text-sobre-painel2">Pode gastar até {ultimo}</h1>
-        <p className={`mt-1 font-titulo text-6xl leading-tight font-extrabold ${p.valor < 0 ? 'text-[#ffb4ab]' : ''}`}>{eur(p.valor)}</p>
+        <p className={`mt-1 font-titulo leading-tight font-extrabold whitespace-nowrap ${p.valor < 0 ? 'text-[#ffb4ab]' : ''}`} style={{ fontSize: tamanhoNumero(eur(p.valor)) }}>{eur(p.valor)}</p>
         <p className="mt-2 text-sobre-painel2">{p.valor < 0 ? 'Gastou mais do que entrou este mês.' : 'Já tirámos as contas e as prestações que faltam pagar.'}{p.estimado && ' Ainda falta registar o dinheiro deste mês.'}</p>
       </section>
       <PerguntaOrdenado />
@@ -40,9 +43,9 @@ export function InicioSimples() {
         <Botao grande tom="secundario" className="w-full" onClick={() => ir('recebi')}><Plus className="size-6" />Recebi dinheiro</Botao>
       </div>
       <Seccao titulo="Falta pagar este mês">
-        {falta.length ? <ul className="divide-y divide-linha">{falta.map((x) => <li key={x.regular.id} className="flex flex-wrap items-center gap-3 py-3">
+        {falta.length ? <ul className="divide-y divide-linha">{falta.map((x) => <li key={x.regular.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
           <div className="min-w-0 flex-1"><p className="font-semibold">{x.regular.nome}</p><p className="text-tinta2">{x.data ? `Dia ${Number(x.data.slice(8))}` : 'Sem dia certo'} · {eur(x.valor)}</p></div>
-          <Botao tom="secundario" onClick={async () => { await marcarPago(x, mes); ui.avisar(`${x.regular.nome} pago`) }}><Check className="size-5" />Já paguei</Botao>
+          <Botao tom="secundario" className="w-full sm:w-auto" onClick={async () => { await marcarPago(x, mes); ui.avisar(`${x.regular.nome} pago`) }}><Check className="size-5" />Já paguei</Botao>
         </li>)}</ul> : <p className="flex items-center gap-2"><Check className="size-6 text-entra" />Está tudo pago.</p>}
       </Seccao>
       {dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0) && <Botao grande tom="secundario" className="w-full" onClick={() => ir('credito')}><Landmark className="size-6" />O meu crédito</Botao>}
@@ -112,7 +115,7 @@ export function Credito() {
     <div className="space-y-5">{ds.map((d) => {
       const s = saldoDivida(doc, d), n = prestacoesEmFalta(s, d.prestacaoMensal), fim = mesDoFim(doc, d)
       return <Seccao key={d.id} titulo={d.nome}>
-        <p className="text-tinta2">Falta pagar</p><p className="font-titulo text-4xl font-bold">{eur(s)}</p>
+        <p className="text-tinta2">Falta pagar</p><p className="font-titulo text-[clamp(1.75rem,9vw,2.25rem)] font-bold whitespace-nowrap">{eur(s)}</p>
         {Number.isFinite(n) && <p className="text-tinta2">Faltam {n} {n === 1 ? 'prestação' : 'prestações'}</p>}
         <div className="mt-4 rounded-2xl bg-suave p-4">{fim && <p className="font-semibold">Acaba em {nomeMes(fim)}</p>}<p className="text-tinta2">Prestação: {eur(d.prestacaoMensal)}{d.diaDeDebito ? ` no dia ${d.diaDeDebito}` : ''}</p></div>
       </Seccao>
