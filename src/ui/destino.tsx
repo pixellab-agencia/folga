@@ -32,6 +32,9 @@ export function ParaOndeVai({ mes, fechar }: { mes: string; fechar: () => void }
     {sobra < 0
       ? <Aviso acao={cobrir && <Botao tom="secundario" onClick={() => { fechar(); ui.abrir(`Cobrir ${nome}`, (f) => <FormTransferencia fechar={f} de={cobrir} valor={Math.min(-sobra, s[cobrir])} mesCoberto={mes} />) }}>Cobrir com {NOMES_CARTEIRA[cobrir]}</Botao>}>
         O ordenado não chega para todas as contas: faltam <strong>{eur(-sobra)}</strong>. {r.coberto > 0 ? `Já cobriste ${eur(r.coberto)}. ` : ''}Dá para cobrir com comissões, um extra ou outra carteira.</Aviso>
+      : doc.perfil.modulos.divisao && sobra > 0 && r.rendimentoEstimado
+        ? <><p className="rounded-2xl bg-suave px-4 py-3">Quando o {r.ordenado > 0 ? 'ordenado' : 'rendimento'} de {nome} entrar e o registares, sobram cerca de <strong>{eur(sobra)}</strong> para dividir. Até lá, a folga é só uma previsão.</p>
+          <Botao grande className="w-full" onClick={fechar}>Fechar</Botao></>
       : doc.perfil.modulos.divisao && sobra > 0
         ? <section><h3 className="mb-2 text-lg">{doc.perfil.modo === 'simples' ? `Sobram ${eur(sobra)}` : `Para onde vai a folga de ${eur(sobra)}`}</h3>
           {doc.perfil.modo === 'simples' ? <DividirFolgaSimples mes={mes} fechar={fechar} /> : <DividirFolga mes={mes} fechar={fechar} />}</section>

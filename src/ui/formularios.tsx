@@ -9,7 +9,7 @@ import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, Caixa, CampoEuros, CampoTexto, Escolha, Formulario, Segmentos, useUi } from './base'
 import { EditorDivisao, useDivisao } from './divisao'
 import { DividirExtra, ParaOndeVai } from './destino'
-import { apagarRecebido, jaRegistado, mesQuePaga, NOME_ENTRADA, nomeRendimento, tipoBase } from '../lib/acoes'
+import { apagarRecebido, desfazerFechosSemRendimento, jaRegistado, mesQuePaga, NOME_ENTRADA, nomeRendimento, tipoBase } from '../lib/acoes'
 
 const CARTEIRAS = Object.entries(NOMES_CARTEIRA) as [TipoCarteira, string][]
 export const CATS = (Object.entries(CATEGORIAS) as [Categoria, string][]).filter(([k]) => k !== 'dividas')
@@ -97,6 +97,8 @@ export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar:
       carteiraDestino: destino, projeto: tipo === 'extra' && comProjeto ? projeto : undefined,
       descricao: desc.trim(), previsto: previsto || undefined,
     })
+    // Se o ordenado mudou de mês ou passou a previsão, a divisão da folga que ele pagava deixa de valer.
+    if (editar && ENTRADAS_BASE.includes(editar.tipo)) await desfazerFechosSemRendimento([editar.mesOrcamento])
     ui.avisar(editar ? 'Entrada guardada' : 'Entrada registada'); fechar()
     // Logo a seguir, para onde vai o dinheiro: o do mês paga as contas; um extra divide-se como uma comissão.
     if (editar || previsto) return

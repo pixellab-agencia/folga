@@ -3,6 +3,8 @@ import { ArrowDownLeft, CalendarClock, ChartLine, ChevronRight, Cloud, CloudOff,
 import { useContaAlheia, useDoc, useDocOuNulo } from './lib/armazem'
 import type { Documento } from './lib/tipos'
 import { esquecerConvite, lerConvite } from './lib/convite'
+import { desfazerFechosSemRendimento, fechosSemRendimento } from './lib/acoes'
+import { nomeMes } from './lib/formato'
 import { aceitarConvite, useNuvem } from './lib/nuvem'
 import { temPin } from './lib/pin'
 import { Botao, Pagina, Seccao, useUi } from './ui/base'
@@ -52,8 +54,14 @@ function Mais() {
 }
 
 function Estrutura({ mudarPin }: { mudarPin: () => void }) {
-  const rota = useRota(), ui = useUi(), doc = useDoc()
+  const rota = useRota(), ui = useUi(), doc = useDoc(), alheia = useContaAlheia()
   useEffect(() => { scrollTo(0, 0) }, [rota])
+  // Uma divisão da folga cujo ordenado foi apagado (também noutro aparelho) desfaz-se sozinha, para os saldos baterem certo.
+  const orfaos = fechosSemRendimento(doc)
+  useEffect(() => {
+    if (!orfaos.length || alheia?.nivel === 'ver' || alheia?.nivel === 'registar') return
+    void desfazerFechosSemRendimento().then((n) => { if (n) ui.avisar(n === 1 ? `Desfiz a divisão de ${nomeMes(orfaos[0].mes, false)}: o ordenado desse mês foi apagado` : 'Desfiz divisões da folga cujo ordenado foi apagado') })
+  }, [orfaos.map((f) => f.id).join(), alheia?.nivel])
   const ecra = { familia: <EcraFamilia />, comissao: <Comissao />, entradas: <Entradas />, despesas: <Despesas />, pagamentos: <Pagamentos />, dividas: <Dividas />, relatorio: <Relatorio />, cenarios: <Cenarios />, definicoes: <Definicoes mudarPin={mudarPin} />, mais: <Mais /> }[rota] ?? <Inicio />
   const aba = (r: string, t: string, I: LucideIcon, ativo: boolean) => <a href={`#/${r}`} aria-current={ativo ? 'page' : undefined} className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${ativo ? 'text-acao' : 'text-tinta2'}`}><I className="size-6" aria-hidden />{t}</a>
   return <><FaixaContaAlheia /><div className="lg:grid lg:min-h-dvh lg:grid-cols-[17rem_minmax(0,1fr)]">
