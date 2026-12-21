@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { apagar, useDoc } from '../lib/armazem'
 import type { LinhaAporte } from '../lib/calculo'
-import { despesasDoMes, dividaTotal, mesCorrente, projetarPlano, resumoMes, saldosCarteiras, simularDeHoje, sobraMedia, vivos } from '../lib/estado'
+import { despesasDoMes, dividaTotal, mesCorrente, projetarPlano, resumoMes, saldosCarteiras, simularDeHoje, sobraPrevista, vivos } from '../lib/estado'
 import { arred, difMeses, eur, hoje, lerValor, maiuscula, mesDe, nomeMes, somaMeses } from '../lib/formato'
 import { Botao, CampoEuros, Escolha, LegendaDivisao, Pagina, Seccao, SeletorMes, Tira, useUi, Valor, Vazio } from '../ui/base'
 import { Conta, DividirFolga } from '../ui/formularios'
@@ -58,8 +58,8 @@ const emMeses = (n: number) => n <= 0 ? 'já este mês' : n < 12 ? `daqui a ${n}
 
 export function Cenarios() {
   const doc = useDoc(), h = hoje()
-  const sobra = sobraMedia(doc, h)
-  const sugestao = Math.max(50, Math.floor(sobra / 10) * 10)
+  const sobra = sobraPrevista(doc, h)
+  const sugestao = Math.max(50, Math.floor(sobra.doMes / 10) * 10)
   const [textos, setTextos] = useState(() => [sugestao, sugestao + 100, sugestao + 250].map(String))
   const regra = doc.regras.folga.fase1.amortizar
   const [pct, setPct] = useState(String(Math.round(regra)))
@@ -85,7 +85,8 @@ export function Cenarios() {
   return <Pagina titulo="Cenários">
     <Seccao>
       <p className="text-lg">Quanto consegues pôr de lado por mês? Experimenta valores diferentes e vê {comDividas ? 'quando acabas de pagar as dívidas e ' : ''}quanto poupas.</p>
-      <p className="mt-2 text-tinta2">As contas do mês{comDividas ? ' e as prestações normais' : ''} continuam pagas. Isto é o dinheiro que fica de lado depois disso.{sobra > 0.5 ? <> Pelas tuas contas, sobram-te cerca de <strong className="text-tinta">{eur(Math.round(sobra)).replace(',00', '')}</strong> por mês.</> : null}</p>
+      <p className="mt-2 text-tinta2">As contas do mês{comDividas ? ' e as prestações normais' : ''} continuam pagas. Isto é o dinheiro que fica de lado depois disso.{sobra.doMes > 0.005 ? <> Em {nomeMes(sobra.mes, false)} sobram-te <strong className="text-tinta">{eur(sobra.doMes)}</strong>{doc.perfil.modulos.divisao ? ', a folga prevista que vês no Início' : ''}.</> : null}
+        {Math.abs(sobra.media - Math.max(0, sobra.doMes)) >= 5 ? <> Nos próximos 12 meses a média é {eur(sobra.media)}, porque {sobra.media > sobra.doMes ? 'há subsídios ou dívidas que acabam' : 'há meses com mais contas'}.</> : null}</p>
       {comDividas && <div className="mt-4 max-w-md">
         <Escolha rotulo="Do que pões de lado, quanto vai para as dívidas?" valor={pct} mudar={setPct} opcoes={opcoesPct.map((p) => [String(p), p === 100 ? 'Tudo para as dívidas' : `${p}% para as dívidas, ${100 - p}% para poupar`])}
           ajuda="Quando uma dívida acaba, a prestação dela junta-se ao que pões de lado. Sem dívidas, tudo vai para a poupança." />

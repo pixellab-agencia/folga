@@ -34,3 +34,14 @@ describe('simularAporte', () => {
     expect(l[11].poupado).toBe(500 + 150 * 12)
   })
 })
+
+describe('sobraPrevista', () => {
+  it('o valor do mês é a mesma folga que o Início mostra', async () => {
+    const { documentoVazio } = await import('../src/lib/padroes')
+    const { resumoMes, sobraPrevista, mesCorrente } = await import('../src/lib/estado')
+    const doc = { ...documentoVazio('2030-01'), regulares: [{ id: 'r', upd: 1, nome: 'Casa', valor: 300, frequencia: 'mensal' as const, diaDoMes: 5, categoria: 'renda' as const, ativo: true, dataInicio: '2030-01-01' }] }
+    const s = sobraPrevista(doc, '2030-01-15')
+    expect(s.mes).toBe(mesCorrente(doc, '2030-01-15'))
+    expect(s.doMes).toBe(resumoMes(doc, s.mes).folga)
+  })
+})
