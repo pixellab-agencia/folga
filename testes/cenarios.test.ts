@@ -30,8 +30,30 @@ describe('simularAporte', () => {
   })
 
   it('sem dívidas, tudo é poupado', () => {
-    const l = simularAporte({ inicio: '2027-01', meses: 12, dividas: [], aporte: 150, pctDividas: 60, poupado: 500 })
+    const l = simularAporte({ inicio: '2027-01', meses: 12, dividas: [], aporte: 150, pctDividas: 60, contas: [{ saldo: 500 }] })
     expect(l[11].poupado).toBe(500 + 150 * 12)
+  })
+})
+
+describe('juros da poupança', () => {
+  it('rendem pelo saldo e entram, sem o IRS, quando o banco paga', () => {
+    const conta = { saldo: 12000, juros: { taxaAnual: 2, retencao: 28, meses: 3, proximo: '2027-03-31' } }
+    const l = simularAporte({ inicio: '2027-01', meses: 12, dividas: [], aporte: 0, pctDividas: 0, contas: [conta] })
+    // Janeiro e fevereiro ainda não pagam; em março entram 3 meses de 20 € brutos, menos 28%.
+    expect(l[1].jurosGanhos).toBe(0)
+    expect(l[2].jurosGanhos).toBeCloseTo(43.2)
+    expect(l[2].poupado).toBeCloseTo(12043.2)
+    // Ao fim do ano, quatro pagamentos com juros sobre juros: um pouco mais de 4 x 43,20.
+    expect(l[11].jurosGanhos).toBeGreaterThan(172.8)
+    expect(l[11].jurosGanhos).toBeLessThan(174)
+  })
+
+  it('poupar com juros para amortizar depois rende mais do que sem juros', () => {
+    const d = { id: 'carro', saldo: 8000, prestacao: 200, prioridade: 1, taxaJuros: 6 }
+    const sem = simularAporte({ inicio: '2027-01', meses: 24, dividas: [d], aporte: 300, pctDividas: 0, contas: [{ saldo: 0 }] })
+    const com = simularAporte({ inicio: '2027-01', meses: 24, dividas: [d], aporte: 300, pctDividas: 0, contas: [{ saldo: 0, juros: { taxaAnual: 3, retencao: 28, meses: 1, proximo: '2027-01-31' } }] })
+    expect(com[23].poupado - sem[23].poupado).toBeCloseTo(com[23].jurosGanhos)
+    expect(com[23].jurosGanhos).toBeGreaterThan(100)
   })
 })
 
