@@ -214,5 +214,19 @@ export function podeGastar(doc: Documento, mes: string): PodeGastar {
   const extras = soma(vivos(doc.entradas).filter((e) => e.mesOrcamento === mes && extraParaOMes(e)), (e) => e.valorLiquido)
   const gasto = soma(despesasDoMes(doc, mes).filter((d) => doOrcamento(d.carteiraOrigem)), (d) => d.valor)
   const falta = faltaPagar(doc, mes)
-  return { valor: arred(rendimento + extras - gasto - falta), rendimento, extras, gasto, faltaPagar: falta, estimado: r.rendimentoEstimado }
+  // Só falta registar o dinheiro quando falta o rendimento principal: o cartão refeição carrega sozinho e conta pelo previsto.
+  const base = vivos(doc.entradas).filter((e) => e.mesOrcamento === mes && ENTRADAS_BASE.includes(e.tipo))
+  const estimado = !base.length || base.some((e) => e.previsto)
+  return { valor: arred(rendimento + extras - gasto - falta), rendimento, extras, gasto, faltaPagar: falta, estimado }
 }
+
+// ---------- Partes da app ----------
+/** Carteiras que a pessoa usa: sem o módulo de carteiras só há a conta (e o cartão refeição, se o tiver). */
+export function carteirasEmUso(doc: Documento, extra: TipoCarteira[] = []): TipoCarteira[] {
+  const m = doc.perfil.modulos
+  const todas: TipoCarteira[] = ['principal', 'cartao_refeicao', 'fundo_emergencia', 'investimento', 'lazer', 'reserva_irs']
+  return todas.filter((k) => extra.includes(k) || k === 'principal' || (k === 'cartao_refeicao' ? m.cartaoRefeicao : m.carteiras))
+}
+/** Grupo de uma entrada nos filtros: rendimento do mês, comissões ou extras. */
+export const grupoEntrada = (t: Entrada['tipo']): 'ordenado' | 'comissao' | 'extra' =>
+  ENTRADAS_BASE.includes(t) || t === 'subsidio_refeicao' ? 'ordenado' : t === 'comissao' ? 'comissao' : 'extra'

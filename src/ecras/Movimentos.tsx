@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
-import { apagar, gravar, novoId, useDoc } from '../lib/armazem'
-import { CATEGORIAS, gastoDoTeto, mediaMensal, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, saldoDivida, vivos, type PagamentoMes } from '../lib/estado'
+import { apagar, useDoc } from '../lib/armazem'
+import { CATEGORIAS, gastoDoTeto, grupoEntrada, mediaMensal, mesCorrente, orcamentoPorCategoria, pagamentosDoMes, saldoDivida, vivos, type PagamentoMes } from '../lib/estado'
 import { arred, dataPT, eur, hoje, mesDe, nomeMes } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Categoria, Regular } from '../lib/tipos'
 import { Barra, Botao, BotaoIcone, Escolha, Pagina, Seccao, Segmentos, SeletorMes, useUi, Valor, Vazio } from '../ui/base'
 import { apagarDivida, AVISO_APAGAR_DIVIDA, AVISO_APAGAR_REGULAR, CATS, DetalheComissao, FormDespesa, FormDivida, FormEntrada, FormRegular, FREQUENCIAS, NOME_PROJETO, NOME_TIPO } from '../ui/formularios'
 import { ir } from '../ui/rota'
+import { marcarPago } from '../lib/acoes'
 
 function Linha({ titulo, nota, valor, abrir }: { titulo: ReactNode; nota: ReactNode; valor: ReactNode; abrir: () => void }) {
   return <li><button type="button" onClick={abrir} className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-suave">
@@ -20,7 +21,7 @@ export function Entradas() {
   const [mes, setMes] = useState(mesDe(hoje())), [filtro, setFiltro] = useState<'todas' | 'ordenado' | 'comissao' | 'extra'>('todas')
   const linhas = [
     ...vivos(doc.entradas).map((e) => ({
-      id: e.id, data: e.data, grupo: e.tipo === 'subsidio_refeicao' ? 'ordenado' : e.tipo, valor: e.valorLiquido, conta: !e.previsto, titulo: e.descricao || NOME_TIPO[e.tipo],
+      id: e.id, data: e.data, grupo: grupoEntrada(e.tipo), valor: e.valorLiquido, conta: !e.previsto, titulo: e.descricao || NOME_TIPO[e.tipo],
       nota: [dataPT(e.data), e.projeto ? NOME_PROJETO[e.projeto] : NOME_TIPO[e.tipo], e.previsto ? 'previsto' : `paga ${nomeMes(e.mesOrcamento, false)}`].join(', '),
       abrir: () => ui.abrir('Editar entrada', (f) => <FormEntrada editar={e} fechar={f} />),
     })),
@@ -32,7 +33,7 @@ export function Entradas() {
   const total = arred(linhas.filter((l) => l.conta).reduce((s, l) => s + l.valor, 0))
   const nova = () => ui.abrir('Registar entrada', (f) => <FormEntrada fechar={f} />)
   return <Pagina titulo="Entradas" acao={<BotaoNovo onClick={nova}>Registar entrada</BotaoNovo>}>
-    <div className="flex flex-wrap items-center gap-3"><SeletorMes mes={mes} mudar={setMes} /><Segmentos rotulo="Tipo" valor={filtro} mudar={setFiltro} opcoes={[['todas', 'Todas'], ['ordenado', 'Ordenado'], ['comissao', 'Comissões'], ['extra', 'Extra']]} /></div>
+    <div className="flex flex-wrap items-center gap-3"><SeletorMes mes={mes} mudar={setMes} /><Segmentos rotulo="Tipo" valor={filtro} mudar={setFiltro} opcoes={[['todas', 'Todas'], ['ordenado', doc.perfil.modelo === 'reformado' ? 'Pensão' : 'Ordenado'], ['comissao', 'Comissões'], ['extra', 'Extras']]} /></div>
     <Seccao titulo={`Recebido: ${eur(total)}`}>
       {linhas.length ? <ul className="divide-y divide-linha">{linhas.map((l) => <Linha key={l.id} titulo={l.titulo} nota={l.nota} abrir={l.abrir} valor={l.conta ? <Valor v={l.valor} sentido="entra" /> : <span className="text-tinta2">{eur(l.valor)}</span>} />)}</ul>
         : <Vazio acao={<Botao tom="secundario" onClick={nova}>Registar entrada</Botao>}>Ainda não há entradas em {nomeMes(mes)}.</Vazio>}
@@ -109,7 +110,7 @@ export function Pagamentos() {
       if (await ui.confirmar({ titulo: `${r.nome} não está pago?`, texto: 'A despesa correspondente é apagada.', botao: 'Marcar por pagar', perigo: true })) { apagar('despesas', p.pago.despesaId); ui.avisar('Marcado por pagar') }
       return
     }
-    gravar('despesas', { id: novoId(), data: hoje(), valor: p.valor, categoria: r.categoria, descricao: r.nome, carteiraOrigem: 'principal', regularId: r.id, mesRegular: mes, dividaId: r.dividaId })
+    await marcarPago(p, mes)
     ui.avisar(`${r.nome} pago`)
   }
   return <Pagina titulo="Pagamentos regulares" acao={<BotaoNovo onClick={novo}>Novo pagamento</BotaoNovo>}>

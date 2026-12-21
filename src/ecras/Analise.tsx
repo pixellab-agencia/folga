@@ -18,26 +18,28 @@ export function Relatorio() {
   const com = arred(vivos(doc.comissoes).filter((c) => mesDe(c.data) === mes).reduce((s, c) => s + c.valorLiquidoRecebido - (c.anulacao?.valor ?? 0), 0))
   const desp = arred(despesasDoMes(doc, mes).reduce((s, d) => s + d.valor, 0))
   const antes = dividaTotal(doc, somaMeses(mes, -1)), depois = dividaTotal(doc, mes)
-  const n = difMeses(doc.config.mesInicio, mes), s = saldosCarteiras(doc, mes)
+  const n = difMeses(doc.config.mesInicio, mes), s = saldosCarteiras(doc, mes), divisao = doc.perfil.modulos.divisao
   return <Pagina titulo="Relatório mensal" acao={<SeletorMes mes={mes} mudar={setMes} />}>
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
       <Seccao titulo="Movimentos do mês">
         <ul className="divide-y divide-linha">
-          <li className="flex justify-between py-3"><span>Ordenado, cartão e extra</span><Valor v={ent} sentido="entra" /></li>
-          <li className="flex justify-between py-3"><span>Comissões, sem anulações</span><Valor v={com} sentido="entra" /></li>
+          <li className="flex justify-between py-3"><span>Dinheiro recebido</span><Valor v={ent} sentido="entra" /></li>
+          {(doc.perfil.modulos.comissoes || com !== 0) && <li className="flex justify-between py-3"><span>Comissões, sem anulações</span><Valor v={com} sentido="entra" /></li>}
           <li className="flex justify-between py-3"><span>Despesas e prestações</span><Valor v={desp} sentido="sai" /></li>
           <li className="flex justify-between gap-3 py-3"><span>Dívida</span><span className="text-right">de {eur(antes)} para <strong className="font-semibold">{eur(depois)}</strong></span></li>
         </ul>
       </Seccao>
-      <Seccao titulo={`Folga de ${nomeMes(mes, false)}`}>
+      {!divisao ? <Seccao titulo={`Contas de ${nomeMes(mes, false)}`}><Conta r={r} total="Sobra depois das contas" />
+        <p className="mt-3 text-sm text-tinta2">Com as despesas reais, sobram {eur(r.folgaReal)}.</p></Seccao>
+      : <Seccao titulo={`Folga de ${nomeMes(mes, false)}`}>
         <Conta r={r} base={fecho?.base} />
         {fecho ? <div className="mt-4 space-y-3"><Tira divisao={fecho.divisao} /><LegendaDivisao divisao={fecho.divisao} percentagens />
           <Botao tom="secundario" onClick={async () => { if (await ui.confirmar({ titulo: 'Desfazer a divisão?', texto: 'As dívidas e as carteiras voltam ao que eram antes de dividir esta folga.', botao: 'Desfazer', perigo: true })) { apagar('fechos', fecho.id); ui.avisar('Divisão desfeita') } }}>Desfazer divisão</Botao></div>
           : r.rendimentoEstimado ? <p className="mt-3 text-sm text-tinta2">O rendimento ainda é uma previsão. Podes dividir a folga depois de registar o ordenado.</p>
           : (r.folga > 0 || r.folgaReal > 0) && <Botao className="mt-4" onClick={() => ui.abrir(`Dividir a folga de ${nomeMes(mes, false)}`, (f) => <DividirFolga mes={mes} fechar={f} />)}>Dividir folga</Botao>}
-      </Seccao>
+      </Seccao>}
     </div>
-    <Seccao titulo="Comparação com o plano">
+    {divisao && <Seccao titulo="Comparação com o plano">
       {n < 0 ? <Vazio>O plano começa em {nomeMes(doc.config.mesInicio)}.</Vazio> : <>
         <p className="mb-3 text-tinta2">Saldos no fim de {nomeMes(mes)}, o real ao lado do que o plano previa com cada valor de comissões por mês.</p>
         <div className="overflow-x-auto"><table className="w-full min-w-xl text-right">
@@ -46,7 +48,7 @@ export function Relatorio() {
             <tr className="bg-suave font-bold"><td className="rounded-l-lg py-3 pr-4 pl-2 text-left">Real</td>{[depois, s.fundo_emergencia, s.investimento, s.lazer, s.reserva_irs].map((v, i) => <td key={i} className="py-3 pl-4 whitespace-nowrap last:rounded-r-lg last:pr-2">{eur(v)}</td>)}</tr>
             {CENARIOS.map((c) => { const l = projetarPlano(doc, c, n + 1)[n]; return <tr key={c}><td className="py-3 pr-4 pl-2 text-left whitespace-nowrap">{eur(c)}</td>{COLUNAS.map(([k]) => <td key={k} className="py-3 pl-4 whitespace-nowrap last:pr-2">{eur(l[k])}</td>)}</tr> })}
           </tbody></table></div></>}
-    </Seccao>
+    </Seccao>}
   </Pagina>
 }
 

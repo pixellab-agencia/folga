@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { ArrowLeftRight, Check, Coins, LifeBuoy, PartyPopper, ShieldCheck, TrendingUp, Utensils, Wallet } from 'lucide-react'
 import { useDoc } from '../lib/armazem'
 import { calcularFase, dividir, mesDividaZero } from '../lib/calculo'
-import { disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
+import { carteirasEmUso, disponiveisParaAmortizar, dividasAtivas, dividaTotal, faltaPagar, mesCorrente, pagamentosDoMes, projetarDeHoje, resumoMes, saldosCarteiras, vivos, type ResumoMes } from '../lib/estado'
 import { dataPT, eur, hoje, maiuscula, mesDe, nomeMes, pct, somaMeses } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import type { Documento, TipoCarteira } from '../lib/tipos'
@@ -48,7 +48,7 @@ function FolgaDoMes({ doc, r }: { doc: Documento; r: ResumoMes }) {
 function PodeGastar({ doc, mes }: { doc: Documento; mes: string }) {
   const p = podeGastar(doc, mes)
   return <section className="rounded-3xl bg-painel p-6 text-sobre-painel sm:p-8">
-    <h2 className="text-base font-semibold text-sobre-painel2">Pode gastar até {diasNoMes(mes)} de {nomeMes(mes, false)}</h2>
+    <h2 className="text-base font-semibold text-sobre-painel2">Podes gastar até {diasNoMes(mes)} de {nomeMes(mes, false)}</h2>
     <p className="mt-1 font-titulo text-5xl leading-tight font-extrabold sm:text-6xl">{eur(p.valor)}</p>
     <p className="mt-2 max-w-prose text-sobre-painel2">Entram {eur(p.rendimento)}{p.extras > 0 && ` e ${eur(p.extras)} de extras`}{p.estimado && ' (previsto)'}, já saíram {eur(p.gasto)} e faltam pagar {eur(p.faltaPagar)}.</p>
   </section>
@@ -82,16 +82,16 @@ export default function Inicio() {
             : <Botao tom="secundario" onClick={() => ui.abrir('Registar ordenado', (f) => <FormOrdenado mes={seguinte} fechar={f} />)}>Registar ordenado</Botao>}
         </div></Seccao>}
         <Seccao titulo="Dívida total" acao={<Botao tom="texto" onClick={() => ir('dividas')}>Ver dívidas</Botao>}>
-          {total <= 0.005 ? <p className="flex items-center gap-2 text-lg"><Check className="size-5 text-entra" />Não tens dívidas. Aplicam-se as regras da fase 2.</p> : <>
+          {total <= 0.005 ? <p className="flex items-center gap-2 text-lg"><Check className="size-5 text-entra" />Não tens dívidas.{doc.perfil.modulos.divisao && ' Aplicam-se as regras da fase 2.'}</p> : <>
             <p className="font-titulo text-3xl font-bold">{eur(total)}</p>
-            <p className="mb-4 text-tinta2">{zero ? `Com o ordenado base, chega a zero em ${nomeMes(zero)}.` : 'Com o ordenado base, não chega a zero nos próximos 12 meses.'}</p>
+            <p className="mb-4 text-tinta2">{`${doc.perfil.modulos.divisao ? 'Com o ordenado base' : 'Só com as prestações'}, ${zero ? `chega a zero em ${nomeMes(zero)}` : 'não chega a zero nos próximos 12 meses'}.`}</p>
             <Suspense fallback={<div className="h-52" />}><GraficoMeses dados={dados} series={[{ chave: 'divida', nome: 'Dívida no fim do mês', cor: COR('amortizar') }]} altura={208} descricao={`Evolução da dívida, de ${eur(dados[0].divida)} até ${zero ? `zero em ${nomeMes(zero)}` : eur(dados[dados.length - 1].divida)}`} /></Suspense>
           </>}
         </Seccao>
       </div>
       <div className="min-w-0 space-y-6">
         {doc.perfil.modulos.carteiras && <Seccao titulo="Carteiras" acao={<Botao tom="texto" onClick={() => ui.abrir('Transferir entre carteiras', (f) => <FormTransferencia fechar={f} />)}><ArrowLeftRight className="size-4" />Transferir</Botao>}>
-          <ul className="divide-y divide-linha">{(Object.keys(NOMES_CARTEIRA) as TipoCarteira[]).map((k) => {
+          <ul className="divide-y divide-linha">{carteirasEmUso(doc).map((k) => {
             const I = IconeCarteira[k]
             return <li key={k} className="py-3"><div className="flex items-center gap-3"><I className="size-5 shrink-0" style={{ color: COR_CARTEIRA[k] }} aria-hidden /><span className="flex-1">{NOMES_CARTEIRA[k]}</span><strong className={`font-semibold ${s[k] < 0 ? 'text-sai' : ''}`}>{eur(s[k])}</strong></div>
               <div className="pl-8"><ResumoJuros doc={doc} k={k} /></div>
@@ -99,7 +99,7 @@ export default function Inicio() {
             </li>
           })}</ul>
         </Seccao>}
-        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheu guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
+        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheste guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">

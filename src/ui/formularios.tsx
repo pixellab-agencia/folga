@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { apagar, gravar, lerDoc, novoId, useDoc } from '../lib/armazem'
-import { calcularFase, cartaoMensal, divisaoCerta, ordenadoLiquido, somaDivisao } from '../lib/calculo'
-import { atrasoAtual, CATEGORIAS, disponiveisParaAmortizar, dividasAtivas, dividaTotal, mesCorrente, resumoMes, saldoDivida, saldosCarteiras, vivos } from '../lib/estado'
+import { calcularFase, divisaoCerta, somaDivisao } from '../lib/calculo'
+import { atrasoAtual, carteirasEmUso, CATEGORIAS, disponiveisParaAmortizar, dividasAtivas, dividaTotal, mesCorrente, rendimentoPrevisto, resumoMes, saldoDivida, saldosCarteiras, vivos } from '../lib/estado'
 import { arred, eur, hoje, lerValor, maiuscula, mesDe, nomeMes, paraCampo, somaMeses } from '../lib/formato'
-import type { Categoria, Comissao, Despesa, Divida, Entrada, Frequencia, Regular, TipoCarteira, TipoEntrada } from '../lib/tipos'
+import type { Categoria, Comissao, Despesa, Divida, Documento, Entrada, Frequencia, Regular, TipoCarteira, TipoEntrada } from '../lib/tipos'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, Caixa, CampoEuros, CampoTexto, Escolha, Formulario, Segmentos, useUi } from './base'
 import { EditorDivisao, useDivisao } from './divisao'
 import { ParaOndeVai } from './destino'
-import { NOME_ENTRADA } from '../lib/acoes'
+import { mesQuePaga, NOME_ENTRADA, tipoBase } from '../lib/acoes'
 
 const CARTEIRAS = Object.entries(NOMES_CARTEIRA) as [TipoCarteira, string][]
 export const CATS = (Object.entries(CATEGORIAS) as [Categoria, string][]).filter(([k]) => k !== 'dividas')
@@ -26,10 +26,11 @@ export function BotaoApagar({ nome, aoConfirmar, texto }: { nome: string; aoConf
 
 export function FormDespesa({ fechar, editar }: { fechar: () => void; editar?: Despesa }) {
   const doc = useDoc(), ui = useUi()
-  const saldos = saldosCarteiras(doc)
+  const saldos = saldosCarteiras(doc), usa = carteirasEmUso(doc, editar ? [editar.carteiraOrigem] : [])
+  const origens = CARTEIRAS.filter(([k]) => usa.includes(k))
   const [valor, setValor] = useState(editar ? paraCampo(editar.valor) : '')
   const [cat, setCat] = useState<Categoria>(editar?.categoria ?? 'alimentacao')
-  const [cart, setCart] = useState<TipoCarteira>(editar?.carteiraOrigem ?? (saldos.cartao_refeicao > 0 ? 'cartao_refeicao' : 'principal'))
+  const [cart, setCart] = useState<TipoCarteira>(editar?.carteiraOrigem ?? (usa.includes('cartao_refeicao') && saldos.cartao_refeicao > 0 ? 'cartao_refeicao' : 'principal'))
   const [data, setData] = useState(editar?.data ?? hoje())
   const [desc, setDesc] = useState(editar?.descricao ?? '')
   const [tentou, setTentou] = useState(false)
@@ -38,8 +39,8 @@ export function FormDespesa({ fechar, editar }: { fechar: () => void; editar?: D
   const disponivel = saldos[cart] + (editar && editar.carteiraOrigem === cart ? editar.valor : 0)
   const mudarCategoria = (c: Categoria) => {
     setCat(c)
-    if (c === 'alimentacao') { if (saldos.cartao_refeicao > 0) setCart('cartao_refeicao') }
-    else if (c === 'lazer' && saldos.lazer > 0) setCart('lazer')
+    if (c === 'alimentacao') { if (usa.includes('cartao_refeicao') && saldos.cartao_refeicao > 0) setCart('cartao_refeicao') }
+    else if (c === 'lazer' && usa.includes('lazer') && saldos.lazer > 0) setCart('lazer')
     else if (cart === 'cartao_refeicao' || cart === 'lazer') setCart('principal')
   }
   return <Formulario texto={editar ? 'Guardar despesa' : 'Registar despesa'} enviar={() => {
@@ -50,23 +51,27 @@ export function FormDespesa({ fechar, editar }: { fechar: () => void; editar?: D
   }} extra={editar && <BotaoApagar nome="a despesa" aoConfirmar={() => { apagar('despesas', editar.id); fechar() }} />}>
     <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} autoFocus erro={tentou && v === null ? ERRO_VALOR : null} />
     {editar?.categoria !== 'dividas' && <Escolha rotulo="Categoria" valor={cat} opcoes={CATS} mudar={mudarCategoria} />}
-    <Escolha rotulo="Pago com" valor={cart} mudar={setCart} opcoes={CARTEIRAS} erro={erroCart}
-      ajuda={v !== null && v > disponivel ? `Atenção: só tens ${eur(disponivel)} registados aqui.` : `Disponível: ${eur(disponivel)}`} />
+    {origens.length > 1 && <Escolha rotulo="Pago com" valor={cart} mudar={setCart} opcoes={origens} erro={erroCart}
+      ajuda={v !== null && v > disponivel ? `Atenção: só tens ${eur(disponivel)} registados aqui.` : `Disponível: ${eur(disponivel)}`} />}
     <CampoTexto rotulo="Data" tipo="date" valor={data} mudar={setData} erro={tentou && !data ? 'Escolhe a data.' : null} />
     <CampoTexto rotulo="Descrição (opcional)" valor={desc} mudar={setDesc} autoComplete="off" />
   </Formulario>
 }
 
-const TIPOS: [TipoEntrada, string][] = [['ordenado', 'Ordenado'], ['subsidio_refeicao', 'Subsídio de refeição'], ['extra', 'Rendimento extra'], ['outro', 'Outro']]
-export const NOME_TIPO = { ...NOME_ENTRADA, ...Object.fromEntries(TIPOS) } as Record<TipoEntrada, string>
+export const NOME_TIPO = NOME_ENTRADA
+/** Tipos de entrada que fazem sentido para esta pessoa: o rendimento principal dela, o cartão se o usa, e os extras. */
+const tiposEntrada = (doc: Documento, atual?: TipoEntrada): [TipoEntrada, string][] => {
+  const m = doc.perfil.modulos
+  const l: TipoEntrada[] = [tipoBase(doc), 'subsidio_refeicao', 'subsidio_ferias', 'subsidio_natal', 'horas_extra', 'premio', 'comissao', 'extra', 'juros', 'outro']
+  return l.filter((t) => t === atual || ((t !== 'subsidio_refeicao' || m.cartaoRefeicao) && (t !== 'comissao' || !m.comissoes) && (t !== 'juros' || !!atual)))
+    .filter((t, i, a) => a.indexOf(t) === i).map((t) => [t, NOME_ENTRADA[t]])
+}
 const PROJETOS: [string, string][] = [['limpeza', 'Limpeza'], ['glovo', 'Sobremesas na Glovo'], ['outro', 'Outro']]
 export const NOME_PROJETO = Object.fromEntries(PROJETOS) as Record<string, string>
-/** O ordenado recebido no fim do mês paga o mês seguinte. Se chegar atrasado, nos primeiros dias, paga o próprio mês. */
-const mesQuePaga = (t: TipoEntrada, data: string) =>
-  (t === 'ordenado' || t === 'subsidio_refeicao') && Number(data.slice(8, 10)) > 10 ? somaMeses(mesDe(data), 1) : mesDe(data)
 
 export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar: () => void; editar?: Entrada; tipoInicial?: TipoEntrada }) {
-  const ui = useUi()
+  const ui = useUi(), doc = useDoc()
+  const destinos = CARTEIRAS.filter(([k]) => k !== 'cartao_refeicao' && carteirasEmUso(doc, editar ? [editar.carteiraDestino] : []).includes(k))
   const [tipo, setTipo] = useState<TipoEntrada>(editar?.tipo ?? tipoInicial)
   const [valor, setValor] = useState(editar ? paraCampo(editar.valorLiquido) : '')
   const [bruto, setBruto] = useState(editar?.valorBruto ? paraCampo(editar.valorBruto) : '')
@@ -74,6 +79,8 @@ export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar:
   const [mes, setMes] = useState(editar?.mesOrcamento ?? mesQuePaga(tipo, data))
   const [cart, setCart] = useState<TipoCarteira>(editar && editar.carteiraDestino !== 'cartao_refeicao' ? editar.carteiraDestino : 'principal')
   const [projeto, setProjeto] = useState(editar?.projeto ?? 'limpeza')
+  // Os projetos são os da Folga original; só aparecem no modelo avançado.
+  const comProjeto = doc.perfil.modelo === 'avancado' || !!editar?.projeto
   const [desc, setDesc] = useState(editar?.descricao ?? '')
   const [previsto, setPrevisto] = useState(editar?.previsto ?? false)
   const [tentou, setTentou] = useState(false)
@@ -81,62 +88,65 @@ export function FormEntrada({ fechar, editar, tipoInicial = 'extra' }: { fechar:
   return <Formulario texto={editar ? 'Guardar entrada' : 'Registar entrada'} enviar={() => {
     setTentou(true)
     if (v === null || !data) return
+    // Mantém o que este formulário não mostra (por exemplo, o que a pessoa escolheu fazer com um extra).
     gravar('entradas', {
-      id: editar?.id ?? novoId(), tipo, data, valorLiquido: v, valorBruto: valorPositivo(bruto) ?? undefined, mesOrcamento: mes,
-      carteiraDestino: tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : cart, projeto: tipo === 'extra' ? projeto : undefined,
+      ...editar, id: editar?.id ?? novoId(), tipo, data, valorLiquido: v, valorBruto: valorPositivo(bruto) ?? undefined, mesOrcamento: mes,
+      carteiraDestino: tipo === 'subsidio_refeicao' ? 'cartao_refeicao' : cart, projeto: tipo === 'extra' && comProjeto ? projeto : undefined,
       descricao: desc.trim(), previsto: previsto || undefined,
     })
     ui.avisar(editar ? 'Entrada guardada' : 'Entrada registada'); fechar()
   }} extra={editar && <BotaoApagar nome="a entrada" aoConfirmar={() => { apagar('entradas', editar.id); fechar() }} />}>
-    <Escolha rotulo="Tipo" valor={tipo} opcoes={TIPOS} mudar={(t) => { setTipo(t); if (data) setMes(mesQuePaga(t, data)) }} />
+    <Escolha rotulo="Tipo" valor={tipo} opcoes={tiposEntrada(doc, editar?.tipo)} mudar={(t) => { setTipo(t); if (data) setMes(mesQuePaga(t, data)) }} />
     <CampoEuros rotulo="Valor líquido" valor={valor} mudar={setValor} autoFocus erro={tentou && v === null ? ERRO_VALOR : null} />
     {tipo === 'ordenado' && <CampoEuros rotulo="Valor bruto (opcional)" valor={bruto} mudar={setBruto} />}
-    {tipo === 'extra' && <Escolha rotulo="Projeto" valor={projeto} mudar={setProjeto} opcoes={PROJETOS} />}
+    {tipo === 'extra' && comProjeto && <Escolha rotulo="Projeto" valor={projeto} mudar={setProjeto} opcoes={PROJETOS} />}
     <CampoTexto rotulo="Data" tipo="date" valor={data} mudar={(d) => { setData(d); if (d) setMes(mesQuePaga(tipo, d)) }} erro={tentou && !data ? 'Escolhe a data.' : null} />
     <Escolha rotulo="Mês que este dinheiro paga" valor={mes} mudar={setMes} opcoes={mesesPerto(mes)} />
     {tipo === 'subsidio_refeicao' ? <p className="text-sm text-tinta2">Entra no cartão refeição, que só paga alimentação.</p>
-      : <Escolha rotulo="Entra em" valor={cart} mudar={setCart} opcoes={CARTEIRAS.filter(([k]) => k !== 'cartao_refeicao')} />}
+      : destinos.length > 1 && <Escolha rotulo="Entra em" valor={cart} mudar={setCart} opcoes={destinos} />}
     <CampoTexto rotulo="Descrição (opcional)" valor={desc} mudar={setDesc} autoComplete="off" />
     <Caixa rotulo="Ainda não recebi (só previsão)" valor={previsto} mudar={setPrevisto} />
   </Formulario>
 }
 
-/** Ordenado e cartão refeição de uma vez, e a seguir a divisão da folga. */
+/** Ordenado (ou pensão) e cartão refeição de uma vez, e a seguir para onde vai o dinheiro. Os valores propostos são os previstos. */
 export function FormOrdenado({ fechar, mes }: { fechar: () => void; mes: string }) {
-  const doc = useDoc(), ui = useUi()
+  const doc = useDoc(), ui = useUi(), tipo = tipoBase(doc), prev = rendimentoPrevisto(doc, mes), comCartao = doc.perfil.modulos.cartaoRefeicao
   const anterior = (t: TipoEntrada) => vivos(doc.entradas).find((e) => e.mesOrcamento === mes && e.tipo === t)
-  const [o0] = useState(() => anterior('ordenado')), [s0] = useState(() => anterior('subsidio_refeicao'))
-  const [ord, setOrd] = useState(paraCampo(o0?.valorLiquido ?? ordenadoLiquido(doc.config)))
-  const [sub, setSub] = useState(paraCampo(s0?.valorLiquido ?? cartaoMensal(doc.config)))
+  const [o0] = useState(() => anterior(tipo)), [s0] = useState(() => anterior('subsidio_refeicao'))
+  const [ord, setOrd] = useState(paraCampo(o0?.valorLiquido ?? prev.base))
+  const [sub, setSub] = useState(paraCampo(s0?.valorLiquido ?? prev.cartao))
   const [data, setData] = useState(hoje())
   const [tentou, setTentou] = useState(false)
-  const vo = valorPositivo(ord), vs = lerValor(sub)
-  return <Formulario texto="Registar ordenado" enviar={async () => {
+  const vo = valorPositivo(ord), vs = comCartao ? lerValor(sub) : 0
+  const nomeTipo = NOME_ENTRADA[tipo].toLowerCase()
+  return <Formulario texto={`Registar ${nomeTipo}`} enviar={async () => {
     setTentou(true)
     if (vo === null || vs === null || vs < 0 || !data) return
     const nome = nomeMes(somaMeses(mes, -1))
-    await gravar('entradas', { ...o0, id: o0?.id ?? novoId(), tipo: 'ordenado', data, valorLiquido: vo, carteiraDestino: 'principal', mesOrcamento: mes, descricao: `Ordenado de ${nome}`, previsto: undefined })
-    await gravar('entradas', { ...s0, id: s0?.id ?? novoId(), tipo: 'subsidio_refeicao', data, valorLiquido: vs, carteiraDestino: 'cartao_refeicao', mesOrcamento: mes, descricao: `Cartão refeição de ${nome}`, previsto: undefined })
-    ui.avisar('Ordenado registado'); fechar()
-    ui.abrir(`Para onde vai o ordenado de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
+    await gravar('entradas', { ...o0, id: o0?.id ?? novoId(), tipo, data, valorLiquido: vo, carteiraDestino: 'principal', mesOrcamento: mes, descricao: tipo === 'ordenado' ? `Ordenado de ${nome}` : NOME_ENTRADA[tipo], previsto: undefined })
+    // Sem cartão refeição (ou a zero e sem registo anterior), não se grava uma entrada vazia.
+    if (comCartao && (vs! > 0 || s0)) await gravar('entradas', { ...s0, id: s0?.id ?? novoId(), tipo: 'subsidio_refeicao', data, valorLiquido: vs!, carteiraDestino: 'cartao_refeicao', mesOrcamento: mes, descricao: `Cartão refeição de ${nome}`, previsto: undefined })
+    ui.avisar(`${NOME_ENTRADA[tipo]} registado`); fechar()
+    ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
   }}>
     <p className="text-tinta2">Este dinheiro paga {nomeMes(mes)}.</p>
-    <CampoEuros rotulo="Ordenado líquido recebido" valor={ord} mudar={setOrd} autoFocus erro={tentou && vo === null ? ERRO_VALOR : null} />
-    <CampoEuros rotulo="Cartão refeição carregado" valor={sub} mudar={setSub} erro={tentou && (vs === null || vs < 0) ? 'Escreve um valor, ou 0 se não recebeste.' : null} />
+    <CampoEuros rotulo={tipo === 'pensao' ? 'Pensão líquida recebida' : `${NOME_ENTRADA[tipo]} líquido recebido`} valor={ord} mudar={setOrd} autoFocus erro={tentou && vo === null ? ERRO_VALOR : null} />
+    {comCartao && <CampoEuros rotulo="Cartão refeição carregado" valor={sub} mudar={setSub} erro={tentou && (vs === null || vs < 0) ? 'Escreve um valor, ou 0 se não recebeste.' : null} />}
     <CampoTexto rotulo="Data" tipo="date" valor={data} mudar={setData} erro={tentou && !data ? 'Escolhe a data.' : null} />
   </Formulario>
 }
 
 /** De onde vem a folga, linha a linha. */
-export function Conta({ r, base = 'planeadas' }: { r: ReturnType<typeof resumoMes>; base?: 'planeadas' | 'reais' }) {
+export function Conta({ r, base = 'planeadas', total = 'Folga' }: { r: ReturnType<typeof resumoMes>; base?: 'planeadas' | 'reais'; total?: string }) {
   const linhas: [string, string][] = [
-    ['Ordenado líquido', eur(r.ordenado)], ['Cartão refeição', `+ ${eur(r.cartao)}`],
+    ['Rendimento líquido', eur(r.ordenado)], ...(r.cartao ? [['Cartão refeição', `+ ${eur(r.cartao)}`] as [string, string]] : []),
     base === 'reais' ? ['Despesas reais', `− ${eur(r.reais)}`] : ['Despesas previstas', `− ${eur(r.planeadas)}`],
     ['Prestações das dívidas', `− ${eur(r.prestacoes)}`],
   ]
   return <dl>
     {linhas.map(([n, v]) => <div key={n} className="flex justify-between gap-4 py-1"><dt className="text-tinta2">{n}</dt><dd className="whitespace-nowrap">{v}</dd></div>)}
-    <div className="mt-1 flex justify-between gap-4 border-t border-linha pt-2 font-bold"><dt>Folga</dt><dd className="whitespace-nowrap">{eur(base === 'reais' ? r.folgaReal : r.folga)}</dd></div>
+    <div className="mt-1 flex justify-between gap-4 border-t border-linha pt-2 font-bold"><dt>{total}</dt><dd className="whitespace-nowrap">{eur(base === 'reais' ? r.folgaReal : r.folga)}</dd></div>
   </dl>
 }
 
@@ -298,6 +308,6 @@ export function FormAmortizar({ fechar, divida }: { fechar: () => void; divida: 
   }}>
     {atr > 0 && <Segmentos rotulo="Tipo" valor={tipo} mudar={setTipo} opcoes={[['atraso', 'Regularizar atraso'], ['extra', 'Amortização extra']]} />}
     <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} autoFocus erro={tentou ? erro : null} ajuda={v !== null && !erro ? `${divida.nome} passa de ${eur(saldo)} para ${eur(saldo - v)}.` : null} />
-    <Escolha rotulo="Pago com" valor={cart} mudar={setCart} opcoes={CARTEIRAS.filter(([k]) => k !== 'cartao_refeicao').map(([k, n]) => [k, `${n} (${eur(s[k])})`])} />
+    {doc.perfil.modulos.carteiras && <Escolha rotulo="Pago com" valor={cart} mudar={setCart} opcoes={CARTEIRAS.filter(([k]) => k !== 'cartao_refeicao').map(([k, n]) => [k, `${n} (${eur(s[k])})`])} />}
   </Formulario>
 }

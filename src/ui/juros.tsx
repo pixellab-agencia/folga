@@ -37,11 +37,11 @@ export function FormJuros({ fechar, carteira }: { fechar: () => void; carteira?:
     await gravar('carteiras', { ...c, juros: undefined }); ui.avisar('Juros retirados'); fechar()
   }}><Trash2 className="size-4" />Tirar os juros</Botao>}>
     {!carteira && <Escolha rotulo="Onde está o dinheiro" valor={k} mudar={setK} opcoes={livres.map((x) => [x, nomeCarteira(doc, x)] as [TipoCarteira, string])} />}
-    <CampoEuros rotulo="Taxa de juro anual (TANB)" sufixo="%" valor={taxa} mudar={setTaxa} autoFocus erro={tentou && !okT ? 'Escreva a taxa, por exemplo 2,5.' : null} ajuda="Está no contrato ou na app do banco." />
+    <CampoEuros rotulo="Taxa de juro anual (TANB)" sufixo="%" valor={taxa} mudar={setTaxa} autoFocus erro={tentou && !okT ? 'Escreve a taxa, por exemplo 2,5.' : null} ajuda="Está no contrato ou na app do banco." />
     <Escolha rotulo="O banco paga os juros" valor={per} mudar={setPer} opcoes={PERIODOS} />
     <div className="grid gap-4 sm:grid-cols-2">
-      <CampoTexto rotulo="Próximo pagamento" tipo="date" valor={prox} mudar={setProx} erro={tentou && !prox ? 'Escolha a data.' : null} />
-      <CampoEuros rotulo="IRS retido" sufixo="%" valor={ret} mudar={setRet} erro={tentou && !okR ? 'Escreva um valor entre 0 e 99.' : null} ajuda="Em Portugal os bancos retêm 28%." />
+      <CampoTexto rotulo="Próximo pagamento" tipo="date" valor={prox} mudar={setProx} erro={tentou && !prox ? 'Escolhe a data.' : null} />
+      <CampoEuros rotulo="IRS retido" sufixo="%" valor={ret} mudar={setRet} erro={tentou && !okR ? 'Escreve um valor entre 0 e 99.' : null} ajuda="Em Portugal os bancos retêm 28%." />
     </div>
     {j && prox && (() => { const d = jurosDiarios(doc, k, { ...j, proximo: prox }, hoje()); return <p className="rounded-xl bg-suave px-4 py-3">
       A {dataPT(prox)} entram <strong>{eur(d.liquido)}</strong> de juros, já sem o IRS, contados pelo saldo de cada dia desde {dataPT(d.inicio)}{d.previstos > 0 ? ` (os dias que faltam contam com os ${eur(s[k])} de hoje)` : ''}. Com este saldo, são {eur(jurosPorAno(s[k], j))} por ano.</p> })()}
@@ -63,7 +63,7 @@ export function SeccaoJuros() {
       <div className="min-w-0 flex-1"><p>{nomeCarteira(doc, c.id)}: {pct(c.juros.taxaAnual)} ao ano, {NOME_PERIODO[c.juros.periodicidade]}</p>
         <p className="text-sm text-tinta2">Próximos: {eur(jurosDiarios(doc, c.id, c.juros, hoje()).liquido)} a {dataPT(c.juros.proximo)} · {eur(jurosPorAno(s[c.id], c.juros))} por ano · recebidos em {ano}: {eur(jurosRecebidos(doc, c.id, ano))}</p></div>
       <BotaoIcone rotulo={`Editar juros de ${nomeCarteira(doc, c.id)}`} onClick={() => ui.abrir('Conta com juros', (f) => <FormJuros fechar={f} carteira={c.id} />)}><Pencil className="size-5" /></BotaoIcone></li>)}</ul>
-      : <Vazio>Se tem dinheiro numa conta poupança que dá juros, adicione a taxa e a app calcula quanto rende.</Vazio>}
+      : <Vazio>Se tens dinheiro numa conta poupança que dá juros, adiciona a taxa e a app calcula quanto rende.</Vazio>}
   </Seccao>
 }
 

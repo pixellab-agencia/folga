@@ -9,19 +9,21 @@ import { FormAmortizar, FormDivida } from '../ui/formularios'
 export default function Dividas() {
   const doc = useDoc(), ui = useUi()
   const ds = dividasAtivas(doc), total = dividaTotal(doc)
-  const sem = projetarDeHoje(doc, hoje(), 0, 120, true), com = doc.perfil.modulos.divisao ? projetarDeHoje(doc, hoje(), 0, 120) : sem
+  // Sem dividir a folga não há amortizações extra previstas: mostra-se só a coluna das prestações.
+  const extra = doc.perfil.modulos.divisao
+  const sem = projetarDeHoje(doc, hoje(), 0, 120, true), com = extra ? projetarDeHoje(doc, hoje(), 0, 120) : sem
   const fim = (l: typeof com, id: string) => { const m = l.find((x) => x.dividas[id] <= 0.005)?.mes; return m ? nomeMes(m) : 'mais de 10 anos' }
   const nova = () => ui.abrir('Nova dívida', (f) => <FormDivida fechar={f} />)
   const zero = (l: typeof com) => { const m = mesDividaZero(l); return m ? nomeMes(m) : 'mais de 10 anos' }
   return <Pagina titulo="Dívidas" acao={<Botao tom="secundario" onClick={nova}><Plus className="size-5" />Nova dívida</Botao>}>
     {!ds.length ? <Seccao><Vazio acao={<Botao onClick={nova}>Adicionar dívida</Botao>}>Não tens dívidas registadas.</Vazio></Seccao> : <>
       <Seccao titulo="Quando acabas de pagar">
-        <p className="mb-4 text-tinta2">Faltam {eur(total)}. Previsão só com o ordenado base, a partir dos saldos de hoje. “Com extra” inclui a parte da folga que vai para amortizar.</p>
+        <p className="mb-4 text-tinta2">Faltam {eur(total)}. Previsão a partir dos saldos de hoje, sem contar com extras que ainda não chegaram.{extra && ' «Com extra» inclui a parte da folga que vai para amortizar.'}</p>
         <div className="overflow-x-auto"><table className="w-full text-left">
-          <thead className="text-sm text-tinta2"><tr><th className="py-2 pr-4 font-semibold">Dívida</th><th className="py-2 pr-4 font-semibold">Com extra</th><th className="py-2 font-semibold">Só prestações</th></tr></thead>
+          <thead className="text-sm text-tinta2"><tr><th className="py-2 pr-4 font-semibold">Dívida</th>{extra && <th className="py-2 pr-4 font-semibold">Com extra</th>}<th className="py-2 font-semibold">{extra ? 'Só prestações' : 'Acaba em'}</th></tr></thead>
           <tbody className="divide-y divide-linha">
-            {ds.map((d) => <tr key={d.id}><td className="py-3 pr-4">{d.nome}</td>{saldoDivida(doc, d) > 0 ? <><td className="py-3 pr-4">{fim(com, d.id)}</td><td className="py-3">{fim(sem, d.id)}</td></> : <td colSpan={2} className="py-3 text-entra">Paga</td>}</tr>)}
-            {total > 0 && <tr className="font-bold"><td className="py-3 pr-4">Tudo pago</td><td className="py-3 pr-4">{zero(com)}</td><td className="py-3">{zero(sem)}</td></tr>}
+            {ds.map((d) => <tr key={d.id}><td className="py-3 pr-4">{d.nome}</td>{saldoDivida(doc, d) > 0 ? <>{extra && <td className="py-3 pr-4">{fim(com, d.id)}</td>}<td className="py-3">{fim(sem, d.id)}</td></> : <td colSpan={extra ? 2 : 1} className="py-3 text-entra">Paga</td>}</tr>)}
+            {total > 0 && ds.length > 1 && <tr className="font-bold"><td className="py-3 pr-4">Tudo pago</td>{extra && <td className="py-3 pr-4">{zero(com)}</td>}<td className="py-3">{zero(sem)}</td></tr>}
           </tbody></table></div>
       </Seccao>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">{ds.map((d) => {
