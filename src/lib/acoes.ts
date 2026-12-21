@@ -51,7 +51,7 @@ export async function registarRecebido(tipo: TipoEntrada, valor: number, uso?: U
     const { aplicacoes } = aplicarAmortizacao(valor, dividasCalc(lerDoc()!).map((d) => ({ ...d, saldo: arred(d.saldo - prestacaoDe(d)) })))
     for (const a of aplicacoes) await gravar('movimentosDivida', { id: novoId(), dividaId: a.dividaId, data, tipo: 'extra', valor: a.valor, carteiraOrigem: 'principal', entradaId: id })
   }
-  return mesOrcamento
+  return { mes: mesOrcamento, id }
 }
 
 /** Número de prestações que faltam, sem juros. */

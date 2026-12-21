@@ -47,20 +47,29 @@ export function DividirExtra({ entradaId, fechar }: { entradaId: string; fechar:
   const valor = e?.valorLiquido ?? 0
   const div = useDivisao(valor, doc.regras.comissoes, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, e?.mesOrcamento ?? mesDe(hoje())))
   if (!e) return null
+  const credito = dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0)
   const usar = async () => { await gravar('entradas', { ...e, usoExtra: 'mes' }); ui.avisar('Fica para gastar este mês'); fechar() }
+  const guardar = async () => { await gravar('entradas', { ...e, carteiraDestino: 'fundo_emergencia', usoExtra: 'guardar' }); ui.avisar('Guardado à parte'); fechar() }
+  const amortizar = async () => { await dividirExtra(e.id, { amortizar: valor, poupanca: 0, investir: 0, lazer: 0, margem: 0 }, aplicarAmortizacao(valor, disponiveisParaAmortizar(doc, e.mesOrcamento)).aplicacoes); ui.avisar('Crédito amortizado'); fechar() }
   if (!doc.perfil.modulos.divisao) {
-    const credito = dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0)
     return <div className="space-y-3">
       <p>O que queres fazer com estes {eur(valor)}?</p>
-      <Botao grande className="w-full" onClick={async () => { await gravar('entradas', { ...e, carteiraDestino: 'fundo_emergencia', usoExtra: 'guardar' }); ui.avisar('Guardado à parte'); fechar() }}>Guardar</Botao>
-      {credito && <Botao grande tom="secundario" className="w-full" onClick={async () => { await dividirExtra(e.id, { amortizar: valor, poupanca: 0, investir: 0, lazer: 0, margem: 0 }, aplicarAmortizacao(valor, disponiveisParaAmortizar(doc, e.mesOrcamento)).aplicacoes); ui.avisar('Crédito amortizado'); fechar() }}>Pagar o crédito mais depressa</Botao>}
+      <Botao grande className="w-full" onClick={() => void guardar()}>Guardar</Botao>
+      {credito && <Botao grande tom="secundario" className="w-full" onClick={() => void amortizar()}>Pagar o crédito mais depressa</Botao>}
       <Botao grande tom="secundario" className="w-full" onClick={() => void usar()}>Usar este mês</Botao>
     </div>
   }
   return <div className="space-y-4">
-    <p className="text-tinta2">Pelas regras das comissões. Podes ajustar os valores, ou deixar o dinheiro na conta principal para este mês.</p>
+    <p className="text-tinta2">Sugestão pelo teu plano de divisão (regras das comissões). Podes ajustar os valores antes de confirmar.</p>
     <EditorDivisao doc={doc} e={div} tabela={doc.regras.comissoes} nomeRegra="Regras das comissões" />
     <Botao grande className="w-full" disabled={!!div.erro || !divisaoCerta(valor, div.divisao)} onClick={async () => { await dividirExtra(e.id, div.divisao, div.aplicacoes); ui.avisar('Dinheiro dividido'); fechar() }}>Confirmar divisão</Botao>
-    <Botao grande tom="secundario" className="w-full" onClick={() => void usar()}>Deixar na conta principal</Botao>
+    <section className="space-y-2 border-t border-linha pt-4">
+      <p className="text-tinta2">Ou, em vez de dividir:</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Botao tom="secundario" className="w-full" onClick={() => void guardar()}>Guardar tudo</Botao>
+        {credito && <Botao tom="secundario" className="w-full" onClick={() => void amortizar()}>Tudo para o crédito</Botao>}
+        <Botao tom="secundario" className="w-full" onClick={() => void usar()}>Usar este mês</Botao>
+      </div>
+    </section>
   </div>
 }
