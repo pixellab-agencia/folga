@@ -222,7 +222,7 @@ export function projetarDeHoje(doc: Documento, hojeIso: string, comissao: number
 
 const MESES_JUROS = { mensal: 1, trimestral: 3, semestral: 6, anual: 12 } as const
 /** Cenário de quem põe `aporte` de lado por mês, a partir dos saldos de hoje. */
-export function simularDeHoje(doc: Documento, hojeIso: string, aporte: number, pctDividas: number, meses: number) {
+export function simularDeHoje(doc: Documento, hojeIso: string, aporte: number, pctDividas: number, meses: number, pagarDeUmaVez = false) {
   const corrente = mesCorrente(doc, hojeIso)
   const fechado = vivos(doc.fechos).some((f) => f.mes === corrente)
   const inicio = fechado ? somaMeses(corrente, 1) : corrente
@@ -230,7 +230,7 @@ export function simularDeHoje(doc: Documento, hojeIso: string, aporte: number, p
   const jaPagas: Record<string, number> = {}
   for (const d of dividasAtivas(doc)) { const p = prestacaoPaga(doc, d.id, inicio); if (p) jaPagas[d.id] = p.valor }
   return simularAporte({
-    inicio, meses, aporte, pctDividas, jaPagas,
+    inicio, meses, aporte, pctDividas, pagarDeUmaVez, jaPagas,
     dividas: fechado ? disponiveisParaAmortizar(doc, corrente) : dividasCalc(doc),
     // O que se poupa de novo vai para o fundo de emergência («Guardado à parte» sem carteiras). Cada conta rende os seus juros.
     contas: (['fundo_emergencia', 'investimento'] as const).map((k) => {
