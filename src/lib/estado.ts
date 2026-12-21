@@ -43,8 +43,10 @@ export const disponiveisParaAmortizar = (doc: Documento, mes: string): DividaCal
 
 // ---------- Carteiras ----------
 /** Saldos de hoje ou, com `ateMes`, do fim desse mês. */
+/** Saldos das carteiras. `ateMes` pode ser um mês (AAAA-MM) ou um dia (AAAA-MM-DD), para o saldo no fim desse dia. */
 export function saldosCarteiras(doc: Documento, ateMes?: string): Record<TipoCarteira, number> {
-  const ate = <T extends { data: string; apagado?: boolean }>(l: T[]) => vivos(l).filter((x) => !ateMes || mesDe(x.data) <= ateMes)
+  const dentro = (data: string) => !ateMes || (ateMes.length === 10 ? data.slice(0, 10) <= ateMes : mesDe(data) <= ateMes)
+  const ate = <T extends { data: string; apagado?: boolean }>(l: T[]) => vivos(l).filter((x) => dentro(x.data))
   const s = Object.fromEntries(doc.carteiras.map((c) => [c.id, c.saldoInicial])) as Record<TipoCarteira, number>
   const receber = (d: Record<Destino, number>) => {
     s.principal -= somaDivisao(d)
@@ -55,7 +57,7 @@ export function saldosCarteiras(doc: Documento, ateMes?: string): Record<TipoCar
   for (const c of ate(doc.comissoes)) {
     s.principal += c.valorLiquidoRecebido
     receber(c.divisao)
-    for (const o of (c.anulacao && (!ateMes || mesDe(c.anulacao.data) <= ateMes) ? c.anulacao.origens : [])) s[o.carteira] -= o.valor
+    for (const o of (c.anulacao && dentro(c.anulacao.data) ? c.anulacao.origens : [])) s[o.carteira] -= o.valor
   }
   for (const f of ate(doc.fechos)) receber(f.divisao)
   for (const t of ate(doc.transferencias)) { s[t.de] -= t.valor; s[t.para] += t.valor }
