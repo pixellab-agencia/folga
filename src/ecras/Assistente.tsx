@@ -48,13 +48,13 @@ function Modelo1() {
   const doc = useDoc(), aj = useAjudante()
   const [modelo, setModelo] = useState<Modelo>(doc.perfil.modelo), [nome, setNome] = useState(doc.perfil.nome)
   const convidou = aj?.nome_ajudante ?? localStorage.getItem('folga.convidadoPor')
-  return <Ecra passo={1} titulo={`Bem-vindo(a)${nome ? `, ${nome}` : ''} à Folga`} nota={convidou ? `Este convite é de ${convidou}. São seis perguntas rápidas, e se precisar pode pedir ajuda em qualquer ecrã.` : 'São seis perguntas rápidas. Pode mudar tudo depois.'}
+  return <Ecra passo={1} titulo={`Bem-vindo(a)${nome ? `, ${nome}` : ''} à Folga`} nota={convidou ? `Este convite é de ${convidou}. São seis perguntas rápidas, e se precisares podes pedir ajuda em qualquer ecrã.` : 'São seis perguntas rápidas. Podes mudar tudo depois.'}
     seguinte={async () => {
       const p = perfilPadrao(modelo, false)
       await gravarPerfil({ nome: nome.trim(), modelo, modulos: p.modulos, lembrete: { ...p.lembrete, ativo: doc.perfil.lembrete.ativo }, passo: modelo === 'avancado' ? TOTAL : 2, ...(modelo === 'avancado' ? { configurado: true } : {}) })
     }}>
-    <CampoTexto rotulo="Como gosta de ser tratado(a)?" valor={nome} mudar={setNome} autoComplete="given-name" />
-    <div className="space-y-3"><p className="font-semibold">Qual destas situações é a sua?</p>
+    <CampoTexto rotulo="Como gostas de ser tratado(a)?" valor={nome} mudar={setNome} autoComplete="given-name" />
+    <div className="space-y-3"><p className="font-semibold">Qual destas situações é a tua?</p>
       {(['conta_outrem', 'reformado', 'recibos_verdes', 'avancado'] as Modelo[]).map((m) => <Opcao key={m} ativo={modelo === m} onClick={() => setModelo(m)}>
         <span className="block">{MODELOS[m].nome}</span><span className="block text-sm font-normal text-tinta2">{MODELOS[m].descricao}</span></Opcao>)}
     </div>
@@ -68,11 +68,11 @@ function Rendimento2() {
   const atual = vivos(doc.fontes).find((f) => f.id === 'fonte-base')
   const [valor, setValor] = useState(atual ? paraCampo(atual.valor) : ''), [dia, setDia] = useState<number | null>(atual?.dia ?? null)
   const [erro, setErro] = useState<string | null>(null)
-  const nomes = { ordenado: ['Quanto recebe de ordenado?', 'O valor que entra na conta, depois dos descontos.'], pensao: ['Quanto recebe de pensão?', 'O valor que entra na conta.'], recibos_verdes: ['Quanto recebe por mês, em média?', 'Depois de guardar para impostos e Segurança Social.'] } as const
+  const nomes = { ordenado: ['Quanto recebes de ordenado?', 'O valor que entra na conta, depois dos descontos.'], pensao: ['Quanto recebes de pensão?', 'O valor que entra na conta.'], recibos_verdes: ['Quanto recebes por mês, em média?', 'Depois de guardar para impostos e Segurança Social.'] } as const
   const [t, n] = nomes[tipo as keyof typeof nomes]
   return <Ecra passo={2} titulo={t} nota={n} voltar={() => ir(1)} saltar={() => ir(3)} seguinte={async () => {
     const v = valorOuNull(valor)
-    if (!v) return setErro('Escreva o valor, por exemplo 950. Se não souber, toque em «Não sei, salto».')
+    if (!v) return setErro('Escreve o valor, por exemplo 950. Se não souberes, toca em «Não sei, salto».')
     await guardarFonte({ id: 'fonte-base', tipo, nome: tipo === 'pensao' ? 'Pensão' : tipo === 'recibos_verdes' ? 'Recibos verdes' : 'Ordenado', valor: v, dia, meses: [], pagaMesSeguinte: (dia ?? 0) > 10 }, 'fonte-base')
     await gravarConfig({ mesInicio: mesCorrente(lerDoc()!, hoje()) })
     await ir(3)
@@ -104,7 +104,7 @@ function Extras3() {
       <Escolha rotulo="Chega em" valor={s.duo ? 'duo' : s.mes} mudar={(v) => set({ ...s, duo: v === 'duo', mes: v === 'duo' ? s.mes : v })} opcoes={[...MESES, ['duo', reformado ? 'Às prestações' : 'Em duodécimos']]} />
     </div>}
   </div>
-  return <Ecra passo={3} titulo="Recebe mais alguma coisa?" nota="Marque o que costuma receber. Os subsídios e os extras entram à parte e não mudam o que pode gastar no mês." voltar={() => ir(2)} saltar={() => ir(4)} seguinte={async () => {
+  return <Ecra passo={3} titulo="Recebes mais alguma coisa?" nota="Marca o que costumas receber. Os subsídios e os extras entram à parte e não mudam o que podes gastar no mês." voltar={() => ir(2)} saltar={() => ir(4)} seguinte={async () => {
     const fonte = (s: typeof fer, id: string, tipo: TipoFonte, nome: string) => guardarFonte(s.on && valorOuNull(s.valor) ? { id, tipo, nome, valor: valorOuNull(s.valor)!, dia: null, meses: [Number(s.mes)], duodecimos: s.duo || undefined } : null, id)
     await fonte(fer, 'fonte-ferias', 'subsidio_ferias', reformado ? '14.º mês' : 'Subsídio de férias')
     await fonte(nat, 'fonte-natal', 'subsidio_natal', reformado ? '13.º mês' : 'Subsídio de Natal')
@@ -134,7 +134,7 @@ function Contas4() {
   }))
   const [novo, setNovo] = useState('')
   const muda = (i: number, x: Partial<(typeof l)[number]>) => setL(l.map((y, j) => (j === i ? { ...y, ...x } : y)))
-  return <Ecra passo={4} titulo="Que contas paga todos os meses?" nota="Marque as que tem. O valor pode ser aproximado; o dia é o da fatura ou do débito." voltar={() => ir(3)} saltar={() => ir(5)} seguinte={async () => {
+  return <Ecra passo={4} titulo="Que contas pagas todos os meses?" nota="Marca as que tens. O valor pode ser aproximado; o dia é o da fatura ou do débito." voltar={() => ir(3)} saltar={() => ir(5)} seguinte={async () => {
     const inicio = `${mesCorrente(lerDoc()!, hoje())}-01`
     for (const x of l) {
       const id = `wiz-${x.id}`, v = valorOuNull(x.valor), d = Number(x.dia)
@@ -160,10 +160,10 @@ function Creditos5() {
   const vs = valorOuNull(saldo), vp = valorOuNull(prest)
   const n = vs && vp ? prestacoesEmFalta(vs, vp) : null
   const juntar = async () => {
-    if (!nome.trim() || !vs || !vp) { setErro('Escreva o nome, quanto falta e a prestação.'); return false }
+    if (!nome.trim() || !vs || !vp) { setErro('Escreve o nome, quanto falta e a prestação.'); return false }
     await guardarCredito(nome.trim(), vs, vp, dia); setNome(''); setSaldo(''); setPrest(''); setDia(null); setErro(null); setAberto(false); return true
   }
-  return <Ecra passo={5} titulo="Tem algum crédito?" nota="Só três números: quanto falta pagar, a prestação e o dia. A app calcula quando acaba." voltar={() => ir(4)}
+  return <Ecra passo={5} titulo="Tens algum crédito?" nota="Só três números: quanto falta pagar, a prestação e o dia. A app calcula quando acaba." voltar={() => ir(4)}
     textoSeguinte={aberto && (saldo || prest) ? 'Guardar e continuar' : ds.length ? 'Continuar' : 'Não tenho créditos'}
     seguinte={async () => { if (aberto && (saldo || prest) && !(await juntar())) return; await ir(6) }}>
     {ds.map((d) => { const fim = mesDoFim(doc, d); return <div key={d.id} className="flex items-center gap-3 rounded-2xl bg-folha p-4">
@@ -186,8 +186,8 @@ const addMeses = (n: number) => { const [a, m] = mesDe(hoje()).split('-').map(Nu
 function Lembretes6() {
   return <main className="mx-auto w-full max-w-xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
     <div className="mb-5 flex gap-1.5" aria-hidden>{Array.from({ length: TOTAL }, (_, i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < 6 ? 'bg-acao' : 'bg-linha'}`} />)}</div>
-    <h1 className="text-3xl">Quando quer que pergunte pelo dinheiro?</h1>
-    <p className="mt-2 mb-6 text-tinta2">Pergunto todos os dias, à hora que escolher, até me dizer que já chegou. Também posso avisar antes de cada conta.</p>
+    <h1 className="text-3xl">Quando queres que pergunte pelo dinheiro?</h1>
+    <p className="mt-2 mb-6 text-tinta2">Pergunto todos os dias, à hora que escolheres, até me dizeres que já chegou. Também posso avisar antes de cada conta.</p>
     <div className="space-y-6"><LigarNotificacoes /><FormLembrete textoBotao="Guardar e continuar" depois={() => void ir(7)} />
       <Botao tom="texto" className="w-full" onClick={() => void ir(7)}>Não quero lembretes</Botao>
       <Botao tom="texto" className="w-full" onClick={() => void ir(5)}>Voltar</Botao>
@@ -201,7 +201,7 @@ function Resumo7() {
   const mes = mesCorrente(doc, hoje())
   const [gasto, setGasto] = useState('')
   const g = valorOuNull(gasto) ?? 0, p0 = podeGastar(doc, mes), p = { ...p0, valor: p0.valor - g, gasto: p0.gasto + g }
-  return <Ecra passo={7} titulo={`Está pronto(a)${doc.perfil.nome ? `, ${doc.perfil.nome}` : ''}!`} voltar={() => ir(6)} textoSeguinte="Está certo, começar"
+  return <Ecra passo={7} titulo={`Estás pronto(a)${doc.perfil.nome ? `, ${doc.perfil.nome}` : ''}!`} voltar={() => ir(6)} textoSeguinte="Está certo, começar"
     seguinte={async () => {
       // O dinheiro deste mês já chegou antes de começar a usar a app: fica registado com o valor previsto.
       const base = vivos(doc.fontes).find((f) => f.id === 'fonte-base')
@@ -211,15 +211,15 @@ function Resumo7() {
       await gravarPerfil({ configurado: true, passo: undefined })
     }}>
     <section className="rounded-3xl bg-painel p-6 text-sobre-painel">
-      <p className="font-semibold text-sobre-painel2">Pode gastar até ao fim de {nomeMes(mes, false)}</p>
+      <p className="font-semibold text-sobre-painel2">Podes gastar até ao fim de {nomeMes(mes, false)}</p>
       <p className="font-titulo text-5xl font-extrabold">{eur(p.valor)}</p>
       <p className="mt-2 text-sobre-painel2">Entra {eur(p.rendimento)}, já saiu {eur(p.gasto)} e faltam pagar {eur(p.faltaPagar)} em contas e prestações.</p>
     </section>
-    <CampoEuros rotulo={`Quanto já gastou em ${nomeMes(mes, false)}, fora as contas?`} valor={gasto} mudar={setGasto} ajuda="Um valor aproximado chega. Se não souber, deixe vazio." />
-    <p className="text-tinta2">Se alguma conta da lista já foi paga este mês, toque em «Já paguei» no ecrã inicial.</p>
-    <div><p className="mb-2 font-semibold">Como prefere ver a app?</p><AspetoApp /></div>
+    <CampoEuros rotulo={`Quanto já gastaste em ${nomeMes(mes, false)}, fora as contas?`} valor={gasto} mudar={setGasto} ajuda="Um valor aproximado chega. Se não souberes, deixa vazio." />
+    <p className="text-tinta2">Se alguma conta da lista já foi paga este mês, toca em «Já paguei» no ecrã inicial.</p>
+    <div><p className="mb-2 font-semibold">Como preferes ver a app?</p><AspetoApp /></div>
     {instalavel && <Botao tom="secundario" grande className="w-full" onClick={() => void instalar()}><Download className="size-6" />Pôr a Folga no ecrã principal</Botao>}
-    <p className="text-sm text-tinta2">Os seus dados ficam guardados no seu telemóvel e, com conta, num servidor na União Europeia (Irlanda). Só vê quem autorizar. Pode exportar ou apagar tudo nas Definições.</p>
+    <p className="text-sm text-tinta2">Os teus dados ficam guardados no teu telemóvel e, com conta, num servidor na União Europeia (Irlanda). Só vê quem autorizares. Podes exportar ou apagar tudo nas Definições.</p>
   </Ecra>
 }
 

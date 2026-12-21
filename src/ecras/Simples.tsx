@@ -33,9 +33,9 @@ export function InicioSimples() {
   return <Moldura>
     <div className="space-y-5">
       <section className="rounded-3xl bg-painel p-5 text-sobre-painel sm:p-6">
-        <h1 className="text-lg font-semibold text-sobre-painel2">Pode gastar até {ultimo}</h1>
+        <h1 className="text-lg font-semibold text-sobre-painel2">Podes gastar até {ultimo}</h1>
         <p className={`mt-1 font-titulo leading-tight font-extrabold whitespace-nowrap ${p.valor < 0 ? 'text-[#ffb4ab]' : ''}`} style={{ fontSize: tamanhoNumero(eur(p.valor)) }}>{eur(p.valor)}</p>
-        <p className="mt-2 text-sobre-painel2">{p.valor < 0 ? 'Gastou mais do que entrou este mês.' : 'Já tirámos as contas e as prestações que faltam pagar.'}{p.estimado && ' Ainda falta registar o dinheiro deste mês.'}</p>
+        <p className="mt-2 text-sobre-painel2">{p.valor < 0 ? 'Gastaste mais do que entrou este mês.' : 'Já tirámos as contas e as prestações que faltam pagar.'}{p.estimado && ' Ainda falta registar o dinheiro deste mês.'}</p>
       </section>
       <PerguntaOrdenado />
       <AvisoJuros />
@@ -59,7 +59,7 @@ export function InicioSimples() {
   </Moldura>
 }
 
-/** O que registou este mês, para corrigir um engano (por exemplo 1240 em vez de 12,40) sem pedir ajuda. */
+/** O que a pessoa registou este mês, para corrigir um engano (por exemplo 1240 em vez de 12,40) sem pedir ajuda. */
 function UltimosRegistos({ mes }: { mes: string }) {
   const doc = useDoc(), ui = useUi()
   const l = [
@@ -68,16 +68,16 @@ function UltimosRegistos({ mes }: { mes: string }) {
   ].filter((x, i, t) => t.findIndex((y) => y.id === x.id) === i).sort((a, b) => b.upd - a.upd).slice(0, 5)
   if (!l.length) return null
   const desfazer = async (x: (typeof l)[number]) => {
-    const texto = x.entra ? 'O dinheiro deixa de contar. Se pagou o crédito com ele, essa amortização também é desfeita.' : x.pago ? 'A conta volta a aparecer em «Falta pagar».' : 'O gasto deixa de contar.'
+    const texto = x.entra ? 'O dinheiro deixa de contar. Se pagaste o crédito com ele, essa amortização também é desfeita.' : x.pago ? 'A conta volta a aparecer em «Falta pagar».' : 'O gasto deixa de contar.'
     if (!(await ui.confirmar({ titulo: `Apagar «${x.nome}» de ${eur(x.valor)}?`, texto, botao: 'Apagar', perigo: true }))) return
     await (x.entra ? apagarRecebido(x.id) : apagar('despesas', x.id)); ui.avisar('Apagado')
   }
-  return <Seccao titulo="O que registou por último">
+  return <Seccao titulo="O que registaste por último">
     <ul className="divide-y divide-linha">{l.map((x) => <li key={x.id} className="flex items-center gap-3 py-3">
-      <div className="min-w-0 flex-1"><p className="font-semibold">{x.nome}</p><p className="text-tinta2">{x.entra ? 'Recebeu' : x.pago ? 'Pagou' : 'Gastou'} <span className="whitespace-nowrap">{eur(x.valor)}</span></p><p className="text-sm text-tinta2">Dia {Number(x.data.slice(8, 10))}</p></div>
+      <div className="min-w-0 flex-1"><p className="font-semibold">{x.nome}</p><p className="text-tinta2">{x.entra ? 'Recebeste' : x.pago ? 'Pagaste' : 'Gastaste'} <span className="whitespace-nowrap">{eur(x.valor)}</span></p><p className="text-sm text-tinta2">Dia {Number(x.data.slice(8, 10))}</p></div>
       <Botao tom="texto" className="shrink-0 !px-1" aria-label={`Apagar ${x.nome}`} onClick={() => void desfazer(x)}><Undo2 className="size-5" />Apagar</Botao>
     </li>)}</ul>
-    <p className="mt-2 text-sm text-tinta2">Enganou-se? Apague e registe outra vez.</p>
+    <p className="mt-2 text-sm text-tinta2">Enganaste-te? Apaga e regista outra vez.</p>
   </Seccao>
 }
 
@@ -85,13 +85,13 @@ export function Gastei() {
   const ui = useUi()
   const [valor, setValor] = useState(''), [cat, setCat] = useState<[string, Categoria] | null>(null), [tentou, setTentou] = useState(false)
   const v = lerValor(valor)
-  return <Moldura><Topo titulo="Quanto gastou?" />
+  return <Moldura><Topo titulo="Quanto gastaste?" />
     <div className="space-y-5">
-      <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} autoFocus erro={tentou && !(v && v > 0) ? 'Escreva quanto gastou, por exemplo 12,40.' : null} />
+      <CampoEuros rotulo="Valor" valor={valor} mudar={setValor} autoFocus erro={tentou && !(v && v > 0) ? 'Escreve quanto gastaste, por exemplo 12,40.' : null} />
       <div><p className="mb-2 font-semibold">Para quê?</p>
         <div className="grid grid-cols-2 gap-3">{GASTOS.map(([n, c]) => <button key={n} type="button" aria-pressed={cat?.[0] === n} onClick={() => setCat([n, c])}
           className={`min-h-16 rounded-2xl px-3 text-lg font-semibold ${cat?.[0] === n ? 'bg-acao text-sobre-acao' : 'bg-folha hover:bg-suave'}`}>{n}</button>)}</div>
-        {tentou && !cat && <p role="alert" className="mt-2 text-sai">Escolha para quê foi.</p>}
+        {tentou && !cat && <p role="alert" className="mt-2 text-sai">Escolhe para quê foi.</p>}
       </div>
       <Botao grande className="w-full" onClick={async () => {
         setTentou(true)
@@ -121,17 +121,17 @@ export function Recebi({ fechar }: { fechar?: () => void }) {
   const corpo = passo === 'tipo' ? <div className="grid gap-3">{opcoes.map((t) => <Botao key={t} grande tom={t === base ? 'principal' : 'secundario'} className="w-full" onClick={() => { setTipo(t); setPasso('valor') }}><ArrowDownLeft className="size-6" />{NOME_ENTRADA[t]}</Botao>)}</div>
     : passo === 'valor' ? <div className="space-y-5">
       <p className="text-xl font-semibold">{NOME_ENTRADA[tipo!]}</p>
-      <CampoEuros rotulo="Quanto recebeu?" valor={valor} mudar={setValor} autoFocus />
+      <CampoEuros rotulo="Quanto recebeste?" valor={valor} mudar={setValor} autoFocus />
       <Botao grande className="w-full" disabled={!ok} onClick={() => (semPergunta(tipo!) ? void acabar() : setPasso('uso'))}>Continuar</Botao>
       <Botao tom="texto" className="w-full" onClick={() => setPasso('tipo')}>Voltar</Botao>
     </div>
     : <div className="space-y-3">
-      <p className="text-xl font-semibold">O que quer fazer com estes {eur(v!)}?</p>
+      <p className="text-xl font-semibold">O que queres fazer com estes {eur(v!)}?</p>
       <Botao grande className="w-full" onClick={() => void acabar('guardar')}>Guardar</Botao>
       {temCredito && <Botao grande tom="secundario" className="w-full flex-col !gap-0 py-2" onClick={() => void acabar('credito')}>Pagar o crédito mais depressa
         {mesesPoupados(doc, v!) > 0 && <span className="text-base font-normal">Acaba {mesesPoupados(doc, v!)} {mesesPoupados(doc, v!) === 1 ? 'mês' : 'meses'} mais cedo</span>}</Botao>}
       <Botao grande tom="secundario" className="w-full" onClick={() => void acabar('mes')}>Usar este mês</Botao>
-      <p className="text-tinta2">«Guardar» põe o dinheiro de parte, no fundo de emergência. «Usar este mês» soma ao que pode gastar.</p>
+      <p className="text-tinta2">«Guardar» põe o dinheiro de parte, no fundo de emergência. «Usar este mês» soma ao que podes gastar.</p>
     </div>
   if (fechar) return corpo
   return <Moldura><Topo titulo="Recebi dinheiro" />{corpo}</Moldura>
@@ -140,7 +140,7 @@ export function Recebi({ fechar }: { fechar?: () => void }) {
 export function Credito() {
   const doc = useDoc()
   const ds = dividasAtivas(doc).filter((d) => saldoDivida(doc, d) > 0)
-  return <Moldura><Topo titulo={ds.length > 1 ? 'Os seus créditos' : 'O seu crédito'} />
+  return <Moldura><Topo titulo={ds.length > 1 ? 'Os teus créditos' : 'O teu crédito'} />
     <div className="space-y-5">{ds.map((d) => {
       const s = saldoDivida(doc, d), n = prestacoesEmFalta(s, d.prestacaoMensal), fim = mesDoFim(doc, d)
       return <Seccao key={d.id} titulo={d.nome}>
@@ -181,7 +181,7 @@ export function DefinicoesSimples({ mudarPin }: { mudarPin: () => void }) {
       <Seccao titulo="Conta">
         {n.email ? <div className="space-y-3"><p>Entrou como {n.email}.</p>
           <Botao tom="secundario" className="w-full" onClick={mudarPin}>Mudar o PIN</Botao>
-          <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste telemóvel, mas deixam de ser guardados na nuvem. Se entrar outra pessoa aqui, os seus dados saem do telemóvel e ficam só na sua conta.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div>
+          <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste telemóvel, mas deixam de ser guardados na nuvem. Se entrar outra pessoa aqui, os teus dados saem do telemóvel e ficam só na tua conta.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div>
           : <Conta />}
       </Seccao>
       <Botao grande tom="secundario" className="w-full" onClick={() => ir('inicio')}>Voltar ao início</Botao>

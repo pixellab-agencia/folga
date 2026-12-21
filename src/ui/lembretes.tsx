@@ -19,17 +19,17 @@ export const resumoLembrete = (l: Lembrete) => l.ativo ? `Todos os dias, do dia 
 export function LigarNotificacoes() {
   const n = useNuvem(), ui = useUi()
   const [estado, setEstado] = useState(permissao()), [erro, setErro] = useState<string | null>(null)
-  if (!n.email) return <p className="text-sm text-tinta2">Para receber notificações, entre na sua conta. Sem conta, a pergunta aparece quando abrir a app.</p>
-  if (estado === 'sem_suporte') return <p className="text-sm text-tinta2">Este navegador não mostra notificações. A pergunta aparece quando abrir a app.</p>
+  if (!n.email) return <p className="text-sm text-tinta2">Para receber notificações, entra na tua conta. Sem conta, a pergunta aparece quando abrires a app.</p>
+  if (estado === 'sem_suporte') return <p className="text-sm text-tinta2">Este navegador não mostra notificações. A pergunta aparece quando abrires a app.</p>
   return <div className="space-y-3">
     {estado === 'granted'
       ? <Botao tom="secundario" className="w-full" onClick={async () => {
         const e = await ativarNotificacoes(); if (e) return setErro(e)
-        try { const k = await experimentarNotificacao(); ui.avisar(k ? 'Notificação enviada' : 'Ainda não está pronto. Tente daqui a pouco.') } catch (x) { setErro((x as Error).message) }
+        try { const k = await experimentarNotificacao(); ui.avisar(k ? 'Notificação enviada' : 'Ainda não está pronto. Tenta daqui a pouco.') } catch (x) { setErro((x as Error).message) }
       }}><BellRing className="size-5" />Experimentar notificação</Botao>
       : <Botao grande className="w-full" onClick={async () => { const e = await ativarNotificacoes(); setErro(e); setEstado(permissao()); if (!e) ui.avisar('Notificações ligadas') }}><BellRing className="size-6" />Permitir notificações</Botao>}
-    {estado !== 'granted' && <p className="text-sm text-tinta2">Sem isto, a Folga não consegue avisar. O Android pergunta uma vez: toque em «Permitir».</p>}
-    {estado === 'granted' && <p className="text-sm text-tinta2">Se os avisos não chegarem, tire a Chrome da poupança de bateria: Definições do telemóvel › Aplicações › Chrome › Bateria › Sem restrições.</p>}
+    {estado !== 'granted' && <p className="text-sm text-tinta2">Sem isto, a Folga não consegue avisar. O Android pergunta uma vez: toca em «Permitir».</p>}
+    {estado === 'granted' && <p className="text-sm text-tinta2">Se os avisos não chegarem, tira o Chrome da poupança de bateria: Definições do telemóvel › Aplicações › Chrome › Bateria › Sem restrições.</p>}
     {erro && <p role="alert" className="text-sai">{erro}</p>}
   </div>
 }
@@ -44,7 +44,7 @@ export function FormLembrete({ depois, textoBotao = 'Guardar lembretes' }: { dep
     {ativo && <>
       <div><p className="mb-2 font-semibold">Começar a perguntar no dia</p><Dias rotulo="Dia em que começa" valor={ini} mudar={setIni} /></div>
       <div><p className="mb-2 font-semibold">Parar no dia</p><Dias rotulo="Dia em que para" valor={fim} mudar={setFim} />
-        <p className="mt-2 text-sm text-tinta2">{fim < ini ? `Pergunta do dia ${ini} até ao dia ${fim} do mês seguinte.` : `Pergunta do dia ${ini} ao dia ${fim}.`} Quando responder que já recebeu, para até ao mês seguinte.</p></div>
+        <p className="mt-2 text-sm text-tinta2">{fim < ini ? `Pergunta do dia ${ini} até ao dia ${fim} do mês seguinte.` : `Pergunta do dia ${ini} ao dia ${fim}.`} Quando responderes que já recebeste, para até ao mês seguinte.</p></div>
       <Escolha rotulo="A que horas" valor={hora} mudar={setHora} opcoes={HORAS} />
       <Escolha rotulo="Avisar antes de cada conta fixa" valor={aviso} mudar={setAviso} opcoes={AVISOS} />
     </>}
@@ -70,10 +70,10 @@ export function PerguntaOrdenado() {
     ui.abrir(`Para onde vai ${tipo === 'pensao' ? 'a pensão' : tipo === 'ordenado' ? 'o ordenado' : 'o dinheiro'} de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
   }
   return <section className="rounded-3xl border-2 border-acao bg-folha p-5" aria-live="polite">
-    <h2 className="text-xl">Já recebeu {tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de {nomeMes(mes, false)}?</h2>
+    <h2 className="text-xl">Já recebeste {tipo === 'pensao' ? 'a pensão' : 'o ordenado'} de {nomeMes(mes, false)}?</h2>
     {previsto > 0 && <p className="mt-1 text-tinta2">Previsto: {eur(previsto)}</p>}
     {outro ? <div className="mt-4 space-y-3">
-      <CampoEuros rotulo="Quanto recebeu?" valor={valor} mudar={setValor} autoFocus />
+      <CampoEuros rotulo="Quanto recebeste?" valor={valor} mudar={setValor} autoFocus />
       <Botao grande className="w-full" onClick={() => { const v = lerValor(valor); if (v && v > 0) void registar(v) }}>Guardar</Botao>
     </div> : <div className="mt-4 grid gap-3">
       {previsto > 0 && <Botao grande onClick={() => void registar(previsto)}>Sim, recebi {eur(previsto)}</Botao>}
@@ -90,6 +90,6 @@ export function AvisoSubsidio({ mes }: { mes: string }) {
   if (!s.length) return null
   return <section className="rounded-2xl bg-suave p-5">
     <p className="font-semibold">Este mês chega o {s.map((f) => NOME_ENTRADA[f.tipo as 'subsidio_ferias'].toLowerCase()).join(' e o ')}.</p>
-    <p className="text-tinta2">Quando chegar, toque em «Recebi dinheiro». A app pergunta o que quer fazer com ele: guardar, pagar o crédito mais depressa ou usar este mês.</p>
+    <p className="text-tinta2">Quando chegar, toca em «Recebi dinheiro». A app pergunta o que queres fazer com ele: guardar, pagar o crédito mais depressa ou usar este mês.</p>
   </section>
 }

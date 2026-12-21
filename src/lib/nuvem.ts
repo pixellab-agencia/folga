@@ -22,9 +22,9 @@ const traduzir = (m: string) =>
   : /not confirmed/i.test(m) ? 'Falta confirmar o email. Abre a mensagem que recebeste e carrega no link.'
   : /fetch|network/i.test(m) ? 'Sem ligação à internet. Tenta outra vez quando tiveres rede.'
   : /convite/i.test(m) ? m
-  : /expired|invalid.*(otp|token)|token.*(expired|invalid)/i.test(m) ? 'Esse código não está certo ou já passou o prazo. Peça um código novo.'
-  : /rate limit|security purposes|too many/i.test(m) ? 'Já pediu um código há pouco. Espere um minuto e tente outra vez.'
-  : /row-level security|permission denied/i.test(m) ? 'Não tem autorização para alterar esta conta.'
+  : /expired|invalid.*(otp|token)|token.*(expired|invalid)/i.test(m) ? 'Esse código não está certo ou já passou o prazo. Pede um código novo.'
+  : /rate limit|security purposes|too many/i.test(m) ? 'Já pediste um código há pouco. Espera um minuto e tenta outra vez.'
+  : /row-level security|permission denied/i.test(m) ? 'Não tens autorização para alterar esta conta.'
   : `Não foi possível concluir: ${m}`
 
 export async function entrar(email: string, senha: string) {
@@ -117,7 +117,7 @@ export function iniciarNuvem() {
 }
 
 // ---------- Família: convites, ajudantes e pedidos de ajuda ----------
-const c = () => { if (!cliente || !sessao) throw new Error('Entre na sua conta primeiro.'); return cliente }
+const c = () => { if (!cliente || !sessao) throw new Error('Entra na tua conta primeiro.'); return cliente }
 const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(traduzir(r.error.message)); return r.data }
 
 export interface InfoConvite { ajudante: string; nome: string; valido: boolean }
@@ -195,6 +195,6 @@ export async function chaveNotificacoes(): Promise<string> {
 /** Envia uma notificação de experiência para os aparelhos desta conta. Devolve quantas saíram. */
 export async function experimentarNotificacao(): Promise<number> {
   const r = await c().functions.invoke('avisar', { body: { tipo: 'teste' } })
-  if (r.error) throw new Error('Não foi possível enviar. Tente outra vez mais tarde.')
+  if (r.error) throw new Error('Não foi possível enviar. Tenta outra vez mais tarde.')
   return (r.data as { enviadas?: number })?.enviadas ?? 0
 }

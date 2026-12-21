@@ -65,12 +65,12 @@ export function notificacoes(d: DocLembretes, m: Momento): Notificacao[] {
   const mes = perguntaOrdenado(d, m)
   if (mes) {
     const o = d.perfil?.modelo === 'reformado' ? 'a pensão' : 'o ordenado'
-    r.push({ tag: `ordenado-${mes}`, titulo: `Já recebeu ${o}?`, corpo: `Toque para dizer que sim. Se ainda não chegou, pergunto amanhã às ${l.hora}.`, url: '#/recebi' })
+    r.push({ tag: `ordenado-${mes}`, titulo: `Já recebeste ${o}?`, corpo: `Toca para dizer que sim. Se ainda não chegou, pergunto amanhã às ${l.hora}.`, url: '#/recebi' })
   }
   for (const f of d.fontes ?? []) {
     if (f.apagado || f.duodecimos || !NOME_SUB[f.tipo] || !f.meses.includes(m.mes) || m.dia !== Math.min(f.dia ?? 15, diasNoMes(m.ano, m.mes))) continue
     if (d.entradas.some((e) => !e.apagado && e.tipo === f.tipo && e.mesOrcamento.slice(0, 4) === String(m.ano))) continue
-    r.push({ tag: `${f.tipo}-${m.ano}`, titulo: `Já recebeu o ${NOME_SUB[f.tipo]}?`, corpo: `Quando chegar, registe-o em «Recebi dinheiro» e escolha o que fazer com ele.`, url: '#/recebi' })
+    r.push({ tag: `${f.tipo}-${m.ano}`, titulo: `Já recebeste o ${NOME_SUB[f.tipo]}?`, corpo: `Quando chegar, regista-o em «Recebi dinheiro» e escolhe o que fazer com ele.`, url: '#/recebi' })
   }
   if (l.avisoPagamentos !== null && l.avisoPagamentos >= 0) {
     const alvo = new Date(Date.UTC(m.ano, m.mes - 1, m.dia + l.avisoPagamentos))

@@ -12,9 +12,9 @@ const paraBytes = (b64: string) => {
 
 /** Pede autorização, subscreve e guarda a subscrição na conta. Devolve uma mensagem de erro em português, ou null. */
 export async function ativarNotificacoes(): Promise<string | null> {
-  if (!notificacoesSuportadas()) return 'Este navegador não mostra notificações. No Android, abra a Folga no Chrome.'
+  if (!notificacoesSuportadas()) return 'Este navegador não mostra notificações. No Android, abre a Folga no Chrome.'
   const p = await Notification.requestPermission()
-  if (p !== 'granted') return 'As notificações ficaram bloqueadas. Para as ligar: toque no cadeado ao lado do endereço, depois em Notificações e em Permitir.'
+  if (p !== 'granted') return 'As notificações ficaram bloqueadas. Para as ligar: toca no cadeado ao lado do endereço, depois em Notificações e em Permitir.'
   try {
     const reg = await navigator.serviceWorker.ready
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: paraBytes(await chaveNotificacoes()) }))

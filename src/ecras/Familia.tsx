@@ -51,11 +51,11 @@ export function PedirAjuda({ fechar }: { fechar: () => void }) {
   const a = f.ajudamMe[0]
   const [texto, setTexto] = useState(''), [nivel, setNivel] = useState<Nivel>(a?.nivel ?? 'configurar')
   const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false)
-  if (!a) return <Vazio>Ainda não tem ninguém para ajudar. Peça a alguém da família que lhe envie um convite pela Folga.</Vazio>
+  if (!a) return <Vazio>Ainda não tens ninguém para ajudar. Pede a alguém da família que te envie um convite pela Folga.</Vazio>
   const primeira = !a.aceite_em
   return <Formulario texto={espera ? 'A enviar…' : primeira ? 'Sim, autorizo e envio' : 'Enviar pedido'} enviar={async () => {
     if (espera) return
-    if (!texto.trim()) return setErro('Escreva o que se passa, mesmo que seja só uma frase.')
+    if (!texto.trim()) return setErro('Escreve o que se passa, mesmo que seja só uma frase.')
     setEspera(true); setErro(null)
     try {
       if (primeira || nivel !== a.nivel) await autorizar(a.ajudante, nivel)
@@ -68,12 +68,12 @@ export function PedirAjuda({ fechar }: { fechar: () => void }) {
       <span className="mb-1.5 block font-semibold">O que se passa?</span>
       <textarea className="campo min-h-32 py-3" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={1000} autoFocus
         placeholder="Por exemplo: não sei quanto falta do crédito do carro." aria-invalid={!!erro} />
-      <span className="mt-1 block text-sm text-tinta2">Também pode tocar no microfone do teclado e ditar.</span>
+      <span className="mt-1 block text-sm text-tinta2">Também podes tocar no microfone do teclado e ditar.</span>
     </label>
     {primeira && <div className="space-y-2">
-      <p className="font-semibold">O que pode {a.nome_ajudante} fazer na sua Folga?</p>
+      <p className="font-semibold">O que pode {a.nome_ajudante} fazer na tua Folga?</p>
       {NIVEIS.map(([k, t, n]) => <Opcao key={k} ativo={nivel === k} onClick={() => setNivel(k)} nota={undefined}><span className="block">{t}</span><span className="block text-sm font-normal text-tinta2">{n}</span></Opcao>)}
-      <p className="text-sm text-tinta2">Pode mudar ou retirar esta autorização quando quiser, nas Definições. {a.nome_ajudante} nunca vê a sua palavra-passe nem pode apagar a conta.</p>
+      <p className="text-sm text-tinta2">Podes mudar ou retirar esta autorização quando quiseres, nas Definições. {a.nome_ajudante} nunca vê a tua palavra-passe nem pode apagar a conta.</p>
     </div>}
     {erro && <p role="alert" className="text-sai">{erro}</p>}
   </Formulario>
@@ -104,13 +104,13 @@ function NovoConvite() {
   if (codigo) return <PartilharConvite codigo={codigo} nome={nome} meuNome={meu} />
   return <Formulario texto={espera ? 'A criar…' : 'Criar link de convite'} enviar={async () => {
     if (espera) return
-    if (!nome.trim() || !meu.trim()) return setErro('Escreva os dois nomes.')
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreva o e-mail dessa pessoa.')
+    if (!nome.trim() || !meu.trim()) return setErro('Escreve os dois nomes.')
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreve o e-mail dessa pessoa.')
     setEspera(true); setErro(null)
     try { setCodigo(await criarConvite(nome.trim(), email, meu.trim())); void recarregarFamilia() }
     catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
   }}>
-    <CampoTexto rotulo="O seu nome, como a pessoa o conhece" valor={meu} mudar={setMeu} autoComplete="given-name" />
+    <CampoTexto rotulo="O teu nome, como a pessoa te conhece" valor={meu} mudar={setMeu} autoComplete="given-name" />
     <CampoTexto rotulo="Nome de quem convida" valor={nome} mudar={setNome} autoComplete="off" placeholder="Por exemplo: Mãe" />
     <CampoTexto rotulo="E-mail dessa pessoa" tipo="email" valor={email} mudar={setEmail} autoComplete="off" erro={erro}
       ajuda="Só esse e-mail consegue criar conta com este link. O link vale 14 dias e só se usa uma vez." />
@@ -121,7 +121,7 @@ export function PartilharConvite({ codigo, nome, meuNome }: { codigo: string; no
   const ui = useUi(), link = linkConvite(codigo)
   const texto = `Olá ${nome}! Abre este link no Chrome e responde às perguntas. Se te enganares, carrega em «Pedir ajuda» e eu trato do resto. ${meuNome}\n${link}`
   return <div className="space-y-4">
-    <p>Envie este link a {nome}. Quando o abrir, a Folga pede para entrar com a conta Google ou com um código enviado para esse e-mail, e explica o resto.</p>
+    <p>Envia este link a {nome}. Quando o abrir, a Folga pede para entrar com a conta Google ou com um código enviado para esse e-mail, e explica o resto.</p>
     <p className="rounded-xl bg-suave p-3 font-mono text-sm break-all">{link}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {'share' in navigator && <Botao onClick={() => navigator.share({ title: 'Convite para a Folga', text: texto }).catch(() => {})}><Share2 className="size-5" />Partilhar</Botao>}
@@ -144,7 +144,7 @@ export function QuemMeAjuda() {
   return <ul className="space-y-5">{f.ajudamMe.map((a) => <li key={a.ajudante} className="space-y-2">
     <p className="font-semibold">{a.nome_ajudante} · <span className="font-normal text-tinta2">{nomeNivel(a.nivel)}</span></p>
     {NIVEIS.map(([k, t]) => <Opcao key={k} ativo={a.nivel === k} onClick={() => void mudar(a, k)}>{t}</Opcao>)}
-    {a.nivel && <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Retirar a autorização?', texto: `${a.nome_ajudante} deixa de ver a sua Folga. Pode voltar a autorizar quando pedir ajuda.`, botao: 'Retirar', perigo: true })) void mudar(a, null) }}>Retirar autorização</Botao>}
+    {a.nivel && <Botao tom="secundario" className="w-full" onClick={async () => { if (await ui.confirmar({ titulo: 'Retirar a autorização?', texto: `${a.nome_ajudante} deixa de ver a tua Folga. Podes voltar a autorizar quando pedires ajuda.`, botao: 'Retirar', perigo: true })) void mudar(a, null) }}>Retirar autorização</Botao>}
   </li>)}</ul>
 }
 
@@ -152,16 +152,16 @@ export function Alteracoes() {
   const doc = useDoc()
   const l = doc.historico.filter((h) => !h.apagado).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 20)
   if (!l.length) return null
-  return <Seccao titulo="O que mudaram na sua conta"><ul className="divide-y divide-linha">{l.map((h) => <li key={h.id} className="py-2.5"><p>{h.quem} {h.texto}</p><p className="text-sm text-tinta2">{quando(h.data)}</p></li>)}</ul></Seccao>
+  return <Seccao titulo="O que mudaram na tua conta"><ul className="divide-y divide-linha">{l.map((h) => <li key={h.id} className="py-2.5"><p>{h.quem} {h.texto}</p><p className="text-sm text-tinta2">{quando(h.data)}</p></li>)}</ul></Seccao>
 }
 
 export default function EcraFamilia() {
   const n = useNuvem(), f = useFamilia(), ui = useUi()
-  if (!n.email) return <Pagina titulo="Família"><Seccao><Aviso>Entre na sua conta (em Definições) para convidar alguém ou pedir ajuda.</Aviso></Seccao></Pagina>
+  if (!n.email) return <Pagina titulo="Família"><Seccao><Aviso>Entra na tua conta (em Definições) para convidar alguém ou pedir ajuda.</Aviso></Seccao></Pagina>
   const pedidosDe = (dono: string) => f.pedidos.filter((p) => p.dono === dono)
   return <Pagina titulo="Família">
     {f.erro && <Aviso>{f.erro}</Aviso>}
-    <Seccao titulo="Contas que acompanha">
+    <Seccao titulo="Contas que acompanhas">
       {f.ajudo.length ? <ul className="divide-y divide-linha">{f.ajudo.map((a) => <li key={a.dono} className="space-y-3 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{a.nome_dono}</p><p className="text-sm text-tinta2">{nomeNivel(a.nivel)}</p></div>
           {a.nivel && <Botao onClick={() => void abrirContaDe(a, ui)}>Abrir conta de {a.nome_dono}</Botao>}</div>
@@ -170,7 +170,7 @@ export default function EcraFamilia() {
           <Botao tom="secundario" className="mt-3" onClick={async () => { await resolverPedido(p.id); await recarregarFamilia(); ui.avisar('Pedido resolvido') }}>Marcar como resolvido</Botao>
         </div>)}
         {!a.nivel && <p className="text-tinta2">Quando {a.nome_dono} pedir ajuda pela primeira vez, escolhe o que pode fazer nessa conta.</p>}
-      </li>)}</ul> : <Vazio>Ainda não acompanha ninguém. Convide alguém aqui em baixo.</Vazio>}
+      </li>)}</ul> : <Vazio>Ainda não acompanhas ninguém. Convida alguém aqui em baixo.</Vazio>}
     </Seccao>
     <Seccao titulo="Convidar alguém" acao={<UserRoundPlus className="size-5 text-tinta2" aria-hidden />}>
       <NovoConvite />

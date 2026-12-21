@@ -115,9 +115,9 @@ function Perfil() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3"><div className="min-w-48 flex-1"><CampoTexto rotulo="Nome" valor={nome} mudar={setNome} autoComplete="given-name" /></div>
         <Botao tom="secundario" onClick={() => { gravarPerfil({ nome: nome.trim() }); ui.avisar('Nome guardado') }}>Guardar nome</Botao></div>
-      <p className="text-tinta2">Modelo: {MODELOS[p.modelo].nome}. Ligue só o que usa; os dados não se perdem ao desligar.</p>
+      <p className="text-tinta2">Modelo: {MODELOS[p.modelo].nome}. Liga só o que usas; os dados não se perdem ao desligar.</p>
       <div className="grid gap-1 sm:grid-cols-2">{NOMES_MODULO.map(([k, t, n]) => <Caixa key={k} valor={p.modulos[k]} mudar={(v) => gravarPerfil({ modulos: { ...p.modulos, [k]: v } })} rotulo={<><span className="font-semibold">{t}</span><span className="block text-sm text-tinta2">{n}</span></>} />)}</div>
-      {p.modelo !== 'avancado' && <Botao tom="texto" onClick={async () => { if (await ui.confirmar({ titulo: 'Refazer a configuração inicial?', texto: 'Volta às seis perguntas, com as respostas que já deu preenchidas. Os gastos e o dinheiro registado não mudam.', botao: 'Refazer' })) gravarPerfil({ configurado: false, passo: 1 }) }}>Refazer a configuração inicial</Botao>}
+      {p.modelo !== 'avancado' && <Botao tom="texto" onClick={async () => { if (await ui.confirmar({ titulo: 'Refazer a configuração inicial?', texto: 'Volta às seis perguntas, com as respostas que já deste preenchidas. Os gastos e o dinheiro registado não mudam.', botao: 'Refazer' })) gravarPerfil({ configurado: false, passo: 1 }) }}>Refazer a configuração inicial</Botao>}
     </div>
   </Seccao>
 }
@@ -136,8 +136,8 @@ function FormFonte({ fechar, editar }: { fechar: () => void; editar?: Fonte }) {
     ui.avisar('Rendimento guardado'); fechar()
   }} extra={editar && <Botao tom="secundario" onClick={() => { apagar('fontes', editar.id); fechar() }}><Trash2 className="size-4" />Apagar</Botao>}>
     <Escolha rotulo="Tipo" valor={tipo} mudar={setTipo} opcoes={TIPOS_FONTE} />
-    <CampoEuros rotulo="Valor líquido" valor={valor} mudar={setValor} erro={tentou && !(v && v > 0) ? 'Escreva um valor maior do que zero.' : null} />
-    <div className="grid grid-cols-2 gap-3"><CampoTexto rotulo="Dia em que chega" valor={dia} mudar={setDia} placeholder="1 a 31" erro={tentou && dia && !(d >= 1 && d <= 31) ? 'Escreva um dia entre 1 e 31.' : null} />
+    <CampoEuros rotulo="Valor líquido" valor={valor} mudar={setValor} erro={tentou && !(v && v > 0) ? 'Escreve um valor maior do que zero.' : null} />
+    <div className="grid grid-cols-2 gap-3"><CampoTexto rotulo="Dia em que chega" valor={dia} mudar={setDia} placeholder="1 a 31" erro={tentou && dia && !(d >= 1 && d <= 31) ? 'Escreve um dia entre 1 e 31.' : null} />
       <Escolha rotulo="Quando" valor={mes} mudar={setMes} opcoes={MESES_ANO} /></div>
     {sub && <Caixa rotulo="Recebo em duodécimos, com o ordenado" valor={duo} mudar={setDuo} />}
   </Formulario>
@@ -164,9 +164,9 @@ function Lembretes() {
 function Privacidade() {
   const n = useNuvem(), ui = useUi()
   return <Seccao titulo="Privacidade">
-    <p className="mb-3 text-tinta2">Os dados ficam neste aparelho e, com conta, num servidor Supabase na União Europeia (Irlanda). Só os vê quem autorizar em Família. A cópia de segurança, mais acima, exporta tudo. <a className="text-acao underline" href={`${import.meta.env.BASE_URL}privacidade.html`} target="_blank" rel="noreferrer">Ler a política de privacidade</a>.</p>
+    <p className="mb-3 text-tinta2">Os dados ficam neste aparelho e, com conta, num servidor Supabase na União Europeia (Irlanda). Só os vê quem autorizares em Família. A cópia de segurança, mais acima, exporta tudo. <a className="text-acao underline" href={`${import.meta.env.BASE_URL}privacidade.html`} target="_blank" rel="noreferrer">Ler a política de privacidade</a>.</p>
     <Botao tom="perigo" onClick={async () => {
-      if (!(await ui.confirmar({ titulo: n.email ? 'Apagar a conta e todos os dados?' : 'Apagar os dados deste aparelho?', texto: n.email ? 'A conta, os dados na nuvem e as autorizações de família são apagados para sempre. Exporte uma cópia antes, se a quiser guardar.' : 'Tudo o que está neste aparelho é apagado. Exporte uma cópia antes, se a quiser guardar.', botao: 'Apagar tudo', perigo: true }))) return
+      if (!(await ui.confirmar({ titulo: n.email ? 'Apagar a conta e todos os dados?' : 'Apagar os dados deste aparelho?', texto: n.email ? 'A conta, os dados na nuvem e as autorizações de família são apagados para sempre. Exporta uma cópia antes, se a quiseres guardar.' : 'Tudo o que está neste aparelho é apagado. Exporta uma cópia antes, se a quiseres guardar.', botao: 'Apagar tudo', perigo: true }))) return
       try { if (n.email) await apagarConta(); await limparAparelho() } catch (e) { ui.avisar((e as Error).message) }
     }}><Trash2 className="size-4" />{n.email ? 'Apagar a conta' : 'Apagar os dados'}</Botao>
   </Seccao>
@@ -180,7 +180,7 @@ export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
       <div className="flex flex-wrap gap-3"><Botao tom="secundario" onClick={() => void sincronizar()}><RefreshCw className="size-4" />Sincronizar agora</Botao><Botao tom="secundario" onClick={async () => { if (await ui.confirmar({ titulo: 'Sair da conta?', texto: 'Os dados ficam neste aparelho, mas deixam de sincronizar. Se depois entrar outra conta aqui, estes dados saem do aparelho e ficam só guardados na nuvem desta conta.', botao: 'Sair' })) void sair() }}>Sair da conta</Botao></div></div>
       : <div className="max-w-md space-y-4"><p className="text-tinta2">Entra na conta para teres os mesmos dados no telemóvel e no computador.</p><BotaoGoogle /><details><summary className="min-h-11 py-2 font-semibold text-acao">Entrar com código por e-mail</summary><div className="pt-3"><EntrarComCodigo /></div></details><Conta /></div>}</Seccao>}
     <Seccao titulo="Aspeto da app"><div className="max-w-md"><AspetoApp /></div></Seccao>
-    {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convide alguém, peça ajuda ou veja quem pode ver a sua conta.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
+    {!alheia && <Seccao titulo="Família" acao={<Users className="size-5 text-tinta2" aria-hidden />}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-tinta2">Convida alguém, pede ajuda ou vê quem pode ver a tua conta.</p><Botao tom="secundario" onClick={() => ir('familia')}>Abrir Família</Botao></div></Seccao>}
     <Perfil /><Lembretes />
     {(doc.perfil.modelo !== 'avancado' || vivos(doc.fontes).length > 0) && <Rendimentos />}
     {!vivos(doc.fontes).length && <Rendimento />}
@@ -188,7 +188,7 @@ export default function Definicoes({ mudarPin }: { mudarPin: () => void }) {
     {doc.perfil.modulos.carteiras && <SaldosIniciais />}
     {!alheia && <SeccaoJuros />}
     <Copias />
-    {alheia ? <Aviso>Está na conta de {alheia.nome}. A conta e o PIN só se mudam no telemóvel dessa pessoa.</Aviso> : <Privacidade />}
+    {alheia ? <Aviso>Estás na conta de {alheia.nome}. A conta e o PIN só se mudam no telemóvel dessa pessoa.</Aviso> : <Privacidade />}
     <Seccao titulo="PIN"><p className="mb-3 text-tinta2">O PIN só vale neste aparelho e é pedido quando abres a app ou voltas passado um minuto.</p><Botao tom="secundario" onClick={mudarPin}>Mudar PIN</Botao></Seccao>
   </Pagina>
 }

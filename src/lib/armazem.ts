@@ -43,7 +43,7 @@ const avisarUi = (t: string) => dispatchEvent(new CustomEvent('folga:aviso', { d
 
 /** Grava. `local` indica uma alteração deste aparelho, que tem de seguir para a nuvem. */
 export async function definirDoc(novo: Documento, local = true) {
-  if (local && alheia?.nivel === 'ver') return avisarUi(`Só tem autorização para ver a conta de ${alheia.nome}.`)
+  if (local && alheia?.nivel === 'ver') return avisarUi(`Só tens autorização para ver a conta de ${alheia.nome}.`)
   doc = novo
   avisar()
   await base.dados.put({ id: chave, doc: novo })
@@ -60,7 +60,7 @@ export const novoId = () => crypto.randomUUID()
 type Item<C extends Colecao> = Documento[C][number]
 export function gravar<C extends Colecao>(colecao: C, item: Omit<Item<C>, 'upd'>) {
   if (!doc) return
-  if (alheia?.nivel === 'registar' && !['despesas', 'entradas', 'movimentosDivida'].includes(colecao)) { avisarUi('Só pode registar gastos e dinheiro recebido nesta conta.'); return }
+  if (alheia?.nivel === 'registar' && !['despesas', 'entradas', 'movimentosDivida'].includes(colecao)) { avisarUi('Só podes registar gastos e dinheiro recebido nesta conta.'); return }
   const lista = doc[colecao] as Registo[]
   const r = { ...item, upd: Date.now() } as unknown as Registo
   const i = lista.findIndex((x) => x.id === r.id)
@@ -83,7 +83,7 @@ export function apagar(colecao: Colecao, id: string) {
   const r = (doc?.[colecao] as Registo[] | undefined)?.find((x) => x.id === id)
   if (r) return gravar(colecao, { ...r, apagado: true } as never)
 }
-const podeConfigurar = () => { if (alheia?.nivel !== 'registar') return true; avisarUi('Só pode registar gastos e dinheiro recebido nesta conta.'); return false }
+const podeConfigurar = () => { if (alheia?.nivel !== 'registar') return true; avisarUi('Só podes registar gastos e dinheiro recebido nesta conta.'); return false }
 export const gravarConfig = (c: Partial<Documento['config']>) => doc && podeConfigurar() && definirDoc({ ...doc, config: { ...doc.config, ...c, upd: Date.now() } })
 export const gravarPerfil = (p: Partial<Documento['perfil']>) => doc && podeConfigurar() && definirDoc({ ...doc, perfil: { ...doc.perfil, ...p, upd: Date.now() } })
 export const gravarRegras = (r: Omit<Documento['regras'], 'upd'>) => doc && podeConfigurar() && definirDoc({ ...doc, regras: { ...r, upd: Date.now() } })

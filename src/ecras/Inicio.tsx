@@ -48,7 +48,7 @@ function FolgaDoMes({ doc, r }: { doc: Documento; r: ResumoMes }) {
 function PodeGastar({ doc, mes }: { doc: Documento; mes: string }) {
   const p = podeGastar(doc, mes)
   return <section className="rounded-3xl bg-painel p-6 text-sobre-painel sm:p-8">
-    <h2 className="text-base font-semibold text-sobre-painel2">Pode gastar até {diasNoMes(mes)} de {nomeMes(mes, false)}</h2>
+    <h2 className="text-base font-semibold text-sobre-painel2">Podes gastar até {diasNoMes(mes)} de {nomeMes(mes, false)}</h2>
     <p className="mt-1 font-titulo text-5xl leading-tight font-extrabold sm:text-6xl">{eur(p.valor)}</p>
     <p className="mt-2 max-w-prose text-sobre-painel2">Entram {eur(p.rendimento)}{p.extras > 0 && ` e ${eur(p.extras)} de extras`}{p.estimado && ' (previsto)'}, já saíram {eur(p.gasto)} e faltam pagar {eur(p.faltaPagar)}.</p>
   </section>
@@ -99,7 +99,7 @@ export default function Inicio() {
             </li>
           })}</ul>
         </Seccao>}
-        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheu guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
+        {!doc.perfil.modulos.carteiras && s.fundo_emergencia > 0 && <Seccao titulo="Guardado à parte"><p className="font-titulo text-3xl font-bold">{eur(s.fundo_emergencia)}</p><p className="text-tinta2">Extras que escolheste guardar.</p><ResumoJuros doc={doc} k="fundo_emergencia" /></Seccao>}
         <Seccao titulo="Próximos pagamentos" acao={<Botao tom="texto" onClick={() => ir('pagamentos')}>Ver todos</Botao>}>
           <p className="mb-2 text-tinta2">Faltam pagar {eur(faltaPagar(doc, mes))} em {nomeMes(mes, false)}, com os limites de gasto incluídos.</p>
           {deste.length ? <ul className="divide-y divide-linha">{deste.map((p) => <li key={p.regular.id} className="flex items-center gap-3 py-3">

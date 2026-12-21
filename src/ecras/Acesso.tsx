@@ -29,21 +29,21 @@ export function EntrarComCodigo() {
   const [erro, setErro] = useState<string | null>(null), [espera, setEspera] = useState(false)
   const pedir = async () => {
     if (espera) return
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreva o seu e-mail.')
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErro('Escreve o teu e-mail.')
     setErro(null); setEspera(true)
     try { await pedirCodigo(email); setEnviado(true); setCodigo('') } catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
   }
   if (!enviado) return <Formulario texto={espera ? 'A enviar…' : 'Enviar código'} enviar={pedir}>
     <CampoTexto rotulo="O seu e-mail" tipo="email" valor={email} mudar={setEmail} autoComplete="email" erro={erro}
-      ajuda="Enviamos um código para este e-mail. Não precisa de palavra-passe." />
+      ajuda="Enviamos um código para este e-mail. Não precisas de palavra-passe." />
   </Formulario>
   return <Formulario texto={espera ? 'A confirmar…' : 'Entrar'} enviar={async () => {
     if (espera) return
-    if (codigo.replace(/\D/g, '').length < 6) return setErro('Escreva o código que recebeu no e-mail.')
+    if (codigo.replace(/\D/g, '').length < 6) return setErro('Escreve o código que recebeste no e-mail.')
     setErro(null); setEspera(true)
     try { await confirmarCodigo(email, codigo) } catch (e) { setErro((e as Error).message) } finally { setEspera(false) }
   }} extra={<Botao tom="texto" onClick={() => void pedir()} disabled={espera}>Enviar outro código</Botao>}>
-    <p>Enviámos um código para <strong className="break-all">{email}</strong>. Pode demorar um minuto; veja também no spam.</p>
+    <p>Enviámos um código para <strong className="break-all">{email}</strong>. Pode demorar um minuto; vê também no spam.</p>
     <CampoTexto rotulo="Código" valor={codigo} mudar={setCodigo} autoComplete="one-time-code" erro={erro} autoFocus />
     <button type="button" className="min-h-11 font-semibold text-acao" onClick={() => { setEnviado(false); setErro(null) }}>Mudar o e-mail</button>
   </Formulario>
@@ -121,15 +121,15 @@ function BoasVindasConvite({ codigo, erro }: { codigo: string; erro: string | nu
   const [info, setInfo] = useState<InfoConvite | null | undefined>(undefined)
   useEffect(() => { void verConvite(codigo).then(setInfo) }, [codigo])
   return <Moldura>
-    <Marca /><h1 className="mt-5 text-4xl">{info ? `${info.ajudante} enviou-lhe um convite para a Folga` : 'Convite para a Folga'}</h1>
-    <p className="mt-3 mb-8 text-lg text-tinta2">A Folga mostra quanto pode gastar até ao fim do mês, já com as contas e o crédito tirados. Para começar, entre com a conta Google deste telemóvel, ou com um código enviado para o seu e-mail. Não precisa de palavra-passe nova.</p>
+    <Marca /><h1 className="mt-5 text-4xl">{info ? `${info.ajudante} enviou-te um convite para a Folga` : 'Convite para a Folga'}</h1>
+    <p className="mt-3 mb-8 text-lg text-tinta2">A Folga mostra quanto podes gastar até ao fim do mês, já com as contas e o crédito tirados. Para começar, entra com a conta Google deste telemóvel, ou com um código enviado para o teu e-mail. Não precisas de palavra-passe nova.</p>
     {erro && <div className="mb-6"><Aviso>{erro}</Aviso></div>}
     {info === undefined ? <p>A abrir o convite…</p>
-      : info && !info.valido ? <Aviso>Este convite já foi usado ou expirou. Peça um link novo a {info.ajudante}. Se já criou a conta, entre na mesma, com o Google ou com o código por e-mail.</Aviso>
-      : info === null ? <Aviso>Não encontrei este convite. Confirme que abriu o link completo, ou peça um novo.</Aviso> : null}
+      : info && !info.valido ? <Aviso>Este convite já foi usado ou expirou. Pede um link novo a {info.ajudante}. Se já criaste a conta, entra na mesma, com o Google ou com o código por e-mail.</Aviso>
+      : info === null ? <Aviso>Não encontrei este convite. Confirma que abriste o link completo, ou pede um novo.</Aviso> : null}
     <div className="mt-6 space-y-4"><BotaoGoogle texto="Entrar com Google" />
-      <p className="text-sm text-tinta2">Use o e-mail para onde foi feito o convite, com a conta Google ou com um código. {info?.ajudante ? `${info.ajudante} só vê os seus dados se o autorizar.` : ''}</p>
-      <details className="border-t border-linha pt-4"><summary className="min-h-11 py-2 font-semibold text-acao">Não tem conta Google? Entrar com o e-mail</summary>
+      <p className="text-sm text-tinta2">Usa o e-mail para onde foi feito o convite, com a conta Google ou com um código. {info?.ajudante ? `${info.ajudante} só vê os teus dados se o autorizares.` : ''}</p>
+      <details className="border-t border-linha pt-4"><summary className="min-h-11 py-2 font-semibold text-acao">Não tens conta Google? Entrar com o e-mail</summary>
         <div className="pt-3"><EntrarComCodigo /></div></details></div>
   </Moldura>
 }
