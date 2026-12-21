@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from 'react'
 import { apagar, useDoc } from '../lib/armazem'
-import { mesDaMeta, mesDividaZero, type LinhaProjecao } from '../lib/calculo'
-import { despesasDoMes, dividaTotal, mesCorrente, projetarDeHoje, projetarPlano, resumoMes, saldosCarteiras, vivos } from '../lib/estado'
-import { arred, difMeses, eur, hoje, lerValor, maiuscula, mesCurto, mesDe, nomeMes, somaMeses } from '../lib/formato'
-import { Botao, CampoEuros, COR, LegendaDivisao, Pagina, Seccao, Segmentos, SeletorMes, Tira, useUi, Valor, Vazio } from '../ui/base'
+import type { LinhaAporte } from '../lib/calculo'
+import { despesasDoMes, dividaTotal, mesCorrente, projetarPlano, resumoMes, saldosCarteiras, simularDeHoje, sobraMedia, vivos } from '../lib/estado'
+import { arred, difMeses, eur, hoje, lerValor, maiuscula, mesDe, nomeMes, somaMeses } from '../lib/formato'
+import { Botao, CampoEuros, Escolha, LegendaDivisao, Pagina, Seccao, SeletorMes, Tira, useUi, Valor, Vazio } from '../ui/base'
 import { Conta, DividirFolga } from '../ui/formularios'
 
 const GraficoMeses = lazy(() => import('../ui/graficos'))
@@ -52,34 +52,83 @@ export function Relatorio() {
   </Pagina>
 }
 
+const HORIZONTE = 360
+const CORES_CENARIO = ['var(--acao)', 'var(--d-investir)', 'var(--d-lazer)']
+const emMeses = (n: number) => n <= 0 ? 'já este mês' : n < 12 ? `daqui a ${n} ${n === 1 ? 'mês' : 'meses'}` : (() => { const a = Math.floor(n / 12), m = n % 12; return `daqui a ${a} ${a === 1 ? 'ano' : 'anos'}${m ? ` e ${m} ${m === 1 ? 'mês' : 'meses'}` : ''}` })()
+
 export function Cenarios() {
-  const doc = useDoc()
-  const [texto, setTexto] = useState('250'), [base, setBase] = useState<'plano' | 'hoje'>('plano')
-  const v = lerValor(texto), comissao = v !== null && v >= 0 ? v : 0, meta = doc.config.metaFundo
-  const l: LinhaProjecao[] = base === 'plano' ? projetarPlano(doc, comissao) : projetarDeHoje(doc, hoje(), comissao, 12)
-  const zero = mesDividaZero(l), mm = mesDaMeta(l, meta), f = l[l.length - 1]
-  const CORES = { divida: COR('amortizar'), poupanca: COR('poupanca'), investido: COR('investir'), lazer: COR('lazer'), reserva: COR('margem') }
+  const doc = useDoc(), h = hoje()
+  const sobra = sobraMedia(doc, h)
+  const sugestao = Math.max(50, Math.floor(sobra / 10) * 10)
+  const [textos, setTextos] = useState(() => [sugestao, sugestao + 100, sugestao + 250].map(String))
+  const regra = doc.regras.folga.fase1.amortizar
+  const [pct, setPct] = useState(String(Math.round(regra)))
+  const comDividas = dividaTotal(doc) > 0.005, meta = doc.config.metaFundo
+  const valores = textos.map((t) => { const v = lerValor(t); return v !== null && v >= 0 ? v : null })
+  const pctN = comDividas ? Number(pct) : 0
+  const base = simularDeHoje(doc, h, 0, pctN, HORIZONTE)
+  const sims = valores.map((v) => simularDeHoje(doc, h, v ?? 0, pctN, HORIZONTE))
+  const inicio = base[0].mes
+  const fimDivida = (l: LinhaAporte[]) => l.find((x) => x.divida <= 0.005) ?? null
+  const ate = (l: LinhaAporte[], x: LinhaAporte | null) => x ? x.juros : l[l.length - 1].juros
+  const fins = sims.map(fimDivida), fimBase = fimDivida(base)
+  const mesesAte = (x: LinhaAporte | null) => x ? difMeses(inicio, x.mes) : null
+  // O gráfico mostra até um ano depois da última dívida paga, entre 2 e 10 anos.
+  const ultimo = Math.max(0, ...fins.map((x) => mesesAte(x) ?? 120))
+  const mostrar = Math.min(120, Math.max(24, ultimo + 12))
+  const opcoesPct = [...new Set([100, 75, 50, 25, Math.round(regra)])].sort((a, b) => b - a)
+  const series = sims.map((_, i) => ({ chave: `c${i}`, nome: valores[i] === null ? `Cenário ${i + 1}` : `${eur(valores[i]!).replace(',00', '')} por mês`, cor: CORES_CENARIO[i] }))
+  const dados = (k: 'divida' | 'poupado', comBase: boolean) => Array.from({ length: mostrar }, (_, m) => ({
+    mes: base[m].mes, ...Object.fromEntries(sims.map((l, i) => [`c${i}`, l[m][k]])), ...(comBase ? { base: base[m][k] } : {}),
+  }))
+  const marcos = [12, 36, 60, 120].filter((m) => m <= mostrar)
   return <Pagina titulo="Cenários">
     <Seccao>
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
-        <CampoEuros rotulo="Comissões líquidas por mês" valor={texto} mudar={setTexto} erro={texto && (v === null || v < 0) ? 'Escreve um valor, ou 0 para ver só o ordenado base.' : null} />
-        <div><p className="mb-1.5 text-sm font-semibold">Ponto de partida</p><Segmentos rotulo="Ponto de partida" valor={base} mudar={setBase} opcoes={[['plano', 'Plano inicial'], ['hoje', 'Saldos de hoje']]} /></div>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">{CENARIOS.map((c) => <button key={c} type="button" aria-pressed={c === comissao} onClick={() => setTexto(String(c))} className={`min-h-11 rounded-lg px-3.5 font-semibold ${c === comissao ? 'bg-acao text-sobre-acao' : 'bg-suave hover:bg-linha'}`}>{c === 0 ? 'Só ordenado' : `${c} €`}</button>)}</div>
-      <p className="mt-5 text-lg">{zero ? <>Ficas sem dívidas em <strong>{nomeMes(zero)}</strong></> : <>Não ficas sem dívidas em 12 meses</>}{mm ? <> e chegas à meta de {eur(meta)} em <strong>{nomeMes(mm)}</strong>.</> : <>. Em {nomeMes(f.mes)} tens {eur(f.poupanca)} de poupança, ainda abaixo da meta de {eur(meta)}.</>}</p>
-      {f.defice > 0.005 && <p className="mt-2 text-sai">Há meses em que o rendimento não chega. No total faltam {eur(f.defice)}.</p>}
+      <p className="text-lg">Quanto consegues pôr de lado por mês? Experimenta valores diferentes e vê {comDividas ? 'quando acabas de pagar as dívidas e ' : ''}quanto poupas.</p>
+      <p className="mt-2 text-tinta2">As contas do mês{comDividas ? ' e as prestações normais' : ''} continuam pagas. Isto é o dinheiro que fica de lado depois disso.{sobra > 0.5 ? <> Pelas tuas contas, sobram-te cerca de <strong className="text-tinta">{eur(Math.round(sobra)).replace(',00', '')}</strong> por mês.</> : null}</p>
+      {comDividas && <div className="mt-4 max-w-md">
+        <Escolha rotulo="Do que pões de lado, quanto vai para as dívidas?" valor={pct} mudar={setPct} opcoes={opcoesPct.map((p) => [String(p), p === 100 ? 'Tudo para as dívidas' : `${p}% para as dívidas, ${100 - p}% para poupar`])}
+          ajuda="Quando uma dívida acaba, a prestação dela junta-se ao que pões de lado. Sem dívidas, tudo vai para a poupança." />
+      </div>}
     </Seccao>
-    <Seccao titulo="Evolução dos saldos">
-      <Suspense fallback={<div className="h-72" />}><GraficoMeses altura={300} dados={l.map((x) => ({ mes: x.mes, divida: x.divida, poupanca: x.poupanca, investido: x.investido, lazer: x.lazer, reserva: x.reserva }))}
-        series={COLUNAS.map(([chave, nome]) => ({ chave, nome, cor: CORES[chave] }))} meta={{ valor: meta, nome: 'Meta do fundo' }} descricao="Dívida, poupança, investimento, lazer e reserva por mês. Os valores estão na tabela a seguir." /></Suspense>
+
+    <div className="grid gap-4 md:grid-cols-3">
+      {sims.map((l, i) => { const fim = fins[i], n = mesesAte(fim), v = valores[i], m12 = l[11], m36 = l[35]
+        const poupaJuros = comDividas && fimBase ? ate(base, fimBase) - ate(l, fim) : 0
+        const antes = comDividas && fim && fimBase ? difMeses(fim.mes, fimBase.mes) : 0
+        return <section key={i} className="rounded-2xl bg-folha p-5" style={{ borderTop: `4px solid ${CORES_CENARIO[i]}` }} aria-label={`Cenário ${i + 1}`}>
+          <h2 className="mb-3 text-lg">Cenário {i + 1}</h2>
+          <CampoEuros rotulo="Ponho de lado por mês" valor={textos[i]} mudar={(t) => setTextos((x) => x.map((y, j) => (j === i ? t : y)))} erro={v === null ? 'Escreve um valor, ou 0.' : null} />
+          {v !== null && <dl className="mt-4 space-y-3">
+            {comDividas && <div><dt className="text-sm text-tinta2">Dívidas pagas</dt>
+              <dd className="text-xl font-bold">{fim ? maiuscula(nomeMes(fim.mes)) : 'Mais de 30 anos'}</dd>
+              {fim && <dd className="text-sm text-tinta2">{maiuscula(emMeses(n!))}</dd>}
+              {antes > 0 && <dd className="text-sm text-entra">{antes} {antes === 1 ? 'mês' : 'meses'} mais cedo e menos {eur(poupaJuros)} de juros do que só com as prestações</dd>}</div>}
+            <div><dt className="text-sm text-tinta2">Poupado daqui a 1 ano</dt><dd className="text-xl font-bold">{eur(m12.poupado)}</dd></div>
+            <div><dt className="text-sm text-tinta2">Poupado daqui a 3 anos</dt><dd className="text-xl font-bold">{eur(m36.poupado)}</dd></div>
+            {meta > 0 && (() => { const mm = l.find((x) => x.poupado >= meta - 0.005); return <div><dt className="text-sm text-tinta2">Chegas aos {eur(meta).replace(',00', '')} de poupança</dt><dd className="font-semibold">{mm ? `${maiuscula(nomeMes(mm.mes))}, ${emMeses(difMeses(inicio, mm.mes))}` : 'Mais de 30 anos'}</dd></div> })()}
+          </dl>}
+        </section> })}
+    </div>
+
+    {comDividas && <Seccao titulo="Dívida que falta pagar">
+      <p className="mb-3 text-sm text-tinta2">{fimBase ? <>Só com as prestações normais, sem pôr nada de lado, acabas em <strong className="text-tinta">{nomeMes(fimBase.mes)}</strong> e pagas {eur(fimBase.juros)} de juros.</> : <>Só com as prestações normais, a dívida não acaba em 30 anos.</>}</p>
+      <Suspense fallback={<div className="h-72" />}><GraficoMeses altura={280} dados={dados('divida', true)}
+        series={[...series, { chave: 'base', nome: 'Só as prestações', cor: 'var(--tinta2)', tracejada: true }]} descricao="Dívida que falta pagar, mês a mês, em cada cenário. Os valores estão na tabela no fim da página." /></Suspense>
+    </Seccao>}
+
+    <Seccao titulo="Dinheiro poupado">
+      <Suspense fallback={<div className="h-72" />}><GraficoMeses altura={280} dados={dados('poupado', false)} series={series}
+        meta={meta > 0 ? { valor: meta, nome: 'Meta de poupança' } : undefined} descricao="Dinheiro poupado, mês a mês, em cada cenário. Os valores estão na tabela a seguir." /></Suspense>
     </Seccao>
-    <Seccao titulo="Mês a mês">
-      <div className="overflow-x-auto"><table className="w-full min-w-2xl text-right">
-        <thead className="text-sm text-tinta2"><tr><th className="py-2 text-left font-semibold">Mês</th><th className="py-2 pl-4 font-semibold">Fase</th><th className="py-2 pl-4 font-semibold">Folga</th>{COLUNAS.map(([k, t]) => <th key={k} className="py-2 pl-4 font-semibold">{t}</th>)}</tr></thead>
-        <tbody className="divide-y divide-linha">{l.map((x) => <tr key={x.mes}><td className="py-2.5 text-left whitespace-nowrap"><span className="sm:hidden">{maiuscula(mesCurto(x.mes))}</span><span className="hidden sm:inline">{maiuscula(nomeMes(x.mes))}</span></td><td className="py-2.5 pl-4">{x.fase}</td><td className="py-2.5 pl-4 whitespace-nowrap">{eur(x.folga)}</td>
-          {COLUNAS.map(([k]) => { const marco = (k === 'divida' && x.mes === zero) || (k === 'poupanca' && x.mes === mm); return <td key={k} className="py-2.5 pl-4 whitespace-nowrap">{marco ? <strong className="rounded-md bg-entra px-1.5 py-0.5 text-folha" title={k === 'divida' ? 'Dívida a zero' : 'Meta atingida'}>{eur(x[k])}</strong> : eur(x[k])}</td> })}</tr>)}</tbody>
+
+    <Seccao titulo="Ano a ano">
+      <div className="overflow-x-auto"><table className="w-full min-w-lg text-right">
+        <thead className="text-sm text-tinta2"><tr><th className="py-2 text-left font-semibold">Daqui a</th>{series.map((s) => <th key={s.chave} className="py-2 pl-4 font-semibold">{s.nome}</th>)}</tr></thead>
+        <tbody className="divide-y divide-linha">{marcos.map((m) => <tr key={m}><td className="py-2.5 text-left whitespace-nowrap">{m / 12} {m === 12 ? 'ano' : 'anos'}</td>
+          {sims.map((l, i) => <td key={i} className="py-2.5 pl-4 whitespace-nowrap"><span className="block font-semibold">{eur(l[m - 1].poupado)} poupado</span>{comDividas && <span className="block text-sm text-tinta2">{l[m - 1].divida > 0.005 ? `${eur(l[m - 1].divida)} em dívida` : 'sem dívidas'}</span>}</td>)}</tr>)}</tbody>
       </table></div>
-      <p className="mt-3 text-sm text-tinta2">A verde, o mês em que a dívida chega a zero e o mês em que o fundo chega à meta. {base === 'plano' ? 'O plano usa o ordenado completo em todos os meses e as dívidas iniciais.' : 'Usa os saldos de hoje e o rendimento já registado.'}</p>
+      <p className="mt-3 text-sm text-tinta2">Parte dos saldos de hoje{comDividas ? ', com os juros de cada dívida' : ''}. Não conta juros da poupança nem aumentos de ordenado.</p>
     </Seccao>
   </Pagina>
 }

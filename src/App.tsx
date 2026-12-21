@@ -43,8 +43,8 @@ function Registar({ fechar }: { fechar: () => void }) {
   return <ul className="space-y-2">{op.map(([t, n, I, f]) => <li key={t}><button type="button" onClick={f} className="flex min-h-16 w-full items-center gap-4 rounded-2xl bg-suave px-4 text-left hover:bg-linha"><I className="size-6 text-acao" aria-hidden /><span><span className="block font-semibold">{t}</span><span className="block text-sm text-tinta2">{n}</span></span></button></li>)}</ul>
 }
 
-/** Cenários simula comissões e a divisão da folga: só aparece a quem usa uma delas. */
-const menuDe = (doc: Documento) => MENU.filter(([r]) => r !== 'cenarios' || doc.perfil.modulos.divisao || doc.perfil.modulos.comissoes)
+/** Todos os ecrãs servem qualquer perfil. Fica como função para poder esconder algum por perfil. */
+const menuDe = (_doc: Documento) => MENU
 
 function Mais() {
   const doc = useDoc()
