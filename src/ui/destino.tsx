@@ -1,8 +1,11 @@
 /** Depois de registar o ordenado: para onde vai o dinheiro do mês, conta a conta, e o que fazer com o que sobra ou falta. */
 import { Check } from 'lucide-react'
-import { useDoc } from '../lib/armazem'
-import { pagamentosDoMes, resumoMes, saldosCarteiras } from '../lib/estado'
-import { arred, dataPT, eur, nomeMes } from '../lib/formato'
+import { gravar, useDoc } from '../lib/armazem'
+import { dividirExtra } from '../lib/acoes'
+import { aplicarAmortizacao, calcularFase, divisaoCerta } from '../lib/calculo'
+import { EditorDivisao, useDivisao } from './divisao'
+import { disponiveisParaAmortizar, dividasAtivas, dividaTotal, pagamentosDoMes, resumoMes, saldoDivida, saldosCarteiras } from '../lib/estado'
+import { arred, dataPT, eur, hoje, mesDe, nomeMes } from '../lib/formato'
 import { NOMES_CARTEIRA } from '../lib/padroes'
 import { Aviso, Botao, useUi } from './base'
 import { DividirFolga, FormTransferencia } from './formularios'
@@ -34,5 +37,30 @@ export function ParaOndeVai({ mes, fechar }: { mes: string; fechar: () => void }
         : <><p className="rounded-2xl bg-suave px-4 py-3">Depois das contas, ficam <strong>{eur(Math.max(0, sobra))}</strong> para o dia a dia.</p>
           <Botao grande className="w-full" onClick={fechar}>Fechar</Botao></>}
     {sobra < 0 && <Botao grande tom="secundario" className="w-full" onClick={fechar}>Fechar</Botao>}
+  </div>
+}
+
+/** Um extra acabado de registar: dividir pelas regras das comissões, pagar crédito, guardar ou usar no mês. */
+export function DividirExtra({ entradaId, fechar }: { entradaId: string; fechar: () => void }) {
+  const doc = useDoc(), ui = useUi()
+  const e = doc.entradas.find((x) => x.id === entradaId)
+  const valor = e?.valorLiquido ?? 0
+  const div = useDivisao(valor, doc.regras.comissoes, calcularFase(dividaTotal(doc)), disponiveisParaAmortizar(doc, e?.mesOrcamento ?? mesDe(hoje())))
+  if (!e) return null
+  const usar = async () => { await gravar('entradas', { ...e, usoExtra: 'mes' }); ui.avisar('Fica para gastar este mês'); fechar() }
+  if (!doc.perfil.modulos.divisao) {
+    const credito = dividasAtivas(doc).some((d) => saldoDivida(doc, d) > 0)
+    return <div className="space-y-3">
+      <p>O que queres fazer com estes {eur(valor)}?</p>
+      <Botao grande className="w-full" onClick={async () => { await gravar('entradas', { ...e, carteiraDestino: 'fundo_emergencia', usoExtra: 'guardar' }); ui.avisar('Guardado à parte'); fechar() }}>Guardar</Botao>
+      {credito && <Botao grande tom="secundario" className="w-full" onClick={async () => { await dividirExtra(e.id, { amortizar: valor, poupanca: 0, investir: 0, lazer: 0, margem: 0 }, aplicarAmortizacao(valor, disponiveisParaAmortizar(doc, e.mesOrcamento)).aplicacoes); ui.avisar('Crédito amortizado'); fechar() }}>Pagar o crédito mais depressa</Botao>}
+      <Botao grande tom="secundario" className="w-full" onClick={() => void usar()}>Usar este mês</Botao>
+    </div>
+  }
+  return <div className="space-y-4">
+    <p className="text-tinta2">Pelas regras das comissões. Podes ajustar os valores, ou deixar o dinheiro na conta principal para este mês.</p>
+    <EditorDivisao doc={doc} e={div} tabela={doc.regras.comissoes} nomeRegra="Regras das comissões" />
+    <Botao grande className="w-full" disabled={!!div.erro || !divisaoCerta(valor, div.divisao)} onClick={async () => { await dividirExtra(e.id, div.divisao, div.aplicacoes); ui.avisar('Dinheiro dividido'); fechar() }}>Confirmar divisão</Botao>
+    <Botao grande tom="secundario" className="w-full" onClick={() => void usar()}>Deixar na conta principal</Botao>
   </div>
 }

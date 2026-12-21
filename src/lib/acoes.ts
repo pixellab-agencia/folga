@@ -1,10 +1,10 @@
 /** Ações partilhadas pelo modo simples, pelo assistente e pelo modo normal. */
 import { apagar, gravar, lerDoc, novoId } from './armazem'
 import { aplicarAmortizacao, prestacaoDe } from './calculo'
-import { dividasAtivas, dividasCalc, mesCorrente, pagamentosDoMes, saldoDivida, type PagamentoMes } from './estado'
+import { CARTEIRA_DO_DESTINO, dividasAtivas, dividasCalc, mesCorrente, pagamentosDoMes, saldoDivida, type PagamentoMes } from './estado'
 import { arred, hoje, mesDe, somaMeses } from './formato'
 import { perguntaOrdenado } from './lembretes'
-import type { Categoria, Divida, Documento, TipoEntrada, UsoExtra } from './tipos'
+import type { Aplicacao, Categoria, Destino, Divida, Divisao, Documento, TipoCarteira, TipoEntrada, UsoExtra } from './tipos'
 
 export const NOME_ENTRADA: Record<TipoEntrada, string> = {
   ordenado: 'Ordenado', pensao: 'Pensão', recibos_verdes: 'Recibos verdes', subsidio_ferias: 'Subsídio de férias', subsidio_natal: 'Subsídio de Natal',
@@ -87,5 +87,18 @@ export async function guardarCredito(nome: string, saldo: number, prestacao: num
 export async function apagarRecebido(id: string) {
   const doc = lerDoc()!
   for (const m of doc.movimentosDivida) if (m.entradaId === id && !m.apagado) await apagar('movimentosDivida', m.id)
+  for (const t of doc.transferencias) if (t.entradaId === id && !t.apagado) await apagar('transferencias', t.id)
   await apagar('entradas', id)
+}
+
+/** Divide um extra já registado na conta principal pelas carteiras e pelas dívidas, como uma comissão. */
+export async function dividirExtra(entradaId: string, divisao: Divisao, aplicacoes: Aplicacao[]) {
+  const e = lerDoc()!.entradas.find((x) => x.id === entradaId)
+  if (!e) return
+  const nota = `Divisão de ${e.descricao || NOME_ENTRADA[e.tipo]}`
+  for (const [k, c] of Object.entries(CARTEIRA_DO_DESTINO) as [Exclude<Destino, 'amortizar'>, TipoCarteira][])
+    if (divisao[k] > 0.005) await gravar('transferencias', { id: novoId(), data: e.data, de: 'principal', para: c, valor: arred(divisao[k]), nota, entradaId })
+  for (const a of aplicacoes) if (a.valor > 0.005) await gravar('movimentosDivida', { id: novoId(), dividaId: a.dividaId, data: e.data, tipo: 'extra', valor: a.valor, carteiraOrigem: 'principal', entradaId })
+  // Já não fica para gastar no mês: saiu da conta principal.
+  await gravar('entradas', { ...lerDoc()!.entradas.find((x) => x.id === entradaId)!, usoExtra: 'guardar' })
 }

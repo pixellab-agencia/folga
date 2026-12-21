@@ -84,6 +84,8 @@ export interface FechoFolga extends Registo {
 
 export interface Transferencia extends Registo {
   data: string; de: TipoCarteira; para: TipoCarteira; valor: number; nota: string; mesCoberto?: string
+  /** Entrada extra que foi dividida por esta transferência: apagar a entrada apaga-a também. */
+  entradaId?: string
 }
 
 export interface Config {
