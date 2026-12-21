@@ -1,5 +1,5 @@
 import { DESTINOS, type Aplicacao, type Destino, type Divisao, type Fase, type Regras, type TabelaRegras } from './tipos'
-import { arred, somaMeses } from './formato'
+import { arred, difMeses, mesDe, somaMeses } from './formato'
 
 /** Dívida tal como entra num cálculo. `saldo` já é o saldo no momento. */
 export interface DividaCalc { id: string; saldo: number; prestacao: number; prioridade: number; taxaJuros?: number }
@@ -121,14 +121,23 @@ export const mesDaMeta = (l: LinhaProjecao[], meta: number) => l.find((x) => x.p
 export type { Destino }
 
 // ---------- Cenários: quanto se põe de lado por mês ----------
-export interface LinhaAporte { mes: string; divida: number; poupado: number; juros: number }
+export interface LinhaAporte {
+  mes: string; divida: number; poupado: number
+  /** Juros pagos nas dívidas, acumulados. */
+  juros: number
+  /** Juros recebidos nas contas poupança, já sem o IRS, acumulados. */
+  jurosGanhos: number
+}
+/** Uma conta onde se poupa. Com `juros`, rende à taxa anual e o banco paga-os de `meses` em `meses`, a começar em `proximo`. */
+export interface ContaPoupanca { saldo: number; juros?: { taxaAnual: number; retencao: number; meses: number; proximo: string } }
 export interface ParametrosAporte {
   inicio: string; meses: number; dividas: DividaCalc[]
   /** O dinheiro extra posto de lado por mês, além das contas e das prestações normais. */
   aporte: number
   /** Parte do aporte que vai para as dívidas, em %. O resto é poupado. */
   pctDividas: number
-  poupado?: number
+  /** Contas onde já há dinheiro poupado. O que se poupa de novo vai para a primeira. */
+  contas?: ContaPoupanca[]
   /** Prestações do primeiro mês que já foram pagas e descontadas no saldo. */
   jaPagas?: Record<string, number>
 }
@@ -139,10 +148,22 @@ export interface ParametrosAporte {
  */
 export function simularAporte(p: ParametrosAporte): LinhaAporte[] {
   let dividas = p.dividas.map((d) => ({ ...d, saldo: Math.max(0, d.saldo) }))
-  let poupado = p.poupado ?? 0, juros = 0
+  const contas = (p.contas?.length ? p.contas : [{ saldo: 0 }]).map((c) => ({ ...c, saldo: Math.max(0, c.saldo), porPagar: 0 }))
+  let juros = 0, jurosGanhos = 0
   const linhas: LinhaAporte[] = []
   for (let i = 0; i < p.meses; i++) {
     const pagas = i === 0 ? p.jaPagas ?? {} : {}
+    const mes = somaMeses(p.inicio, i)
+    // Juros da poupança: correm todos os meses sobre o saldo e entram na conta, já sem o IRS, quando o banco paga.
+    for (const c of contas) {
+      if (!c.juros || c.juros.taxaAnual <= 0) continue
+      c.porPagar += c.saldo * c.juros.taxaAnual / 1200
+      const d = difMeses(mesDe(c.juros.proximo), mes)
+      if (((d % c.juros.meses) + c.juros.meses) % c.juros.meses === 0) {
+        const liquido = c.porPagar * (1 - c.juros.retencao / 100)
+        c.saldo += liquido; jurosGanhos += liquido; c.porPagar = 0
+      }
+    }
     if (i > 0) dividas = dividas.map((d) => { const j = d.saldo * (d.taxaJuros ?? 0) / 1200; juros += j; return { ...d, saldo: d.saldo + j } })
     let livre = 0
     dividas = dividas.map((d) => {
@@ -156,8 +177,8 @@ export function simularAporte(p: ParametrosAporte): LinhaAporte[] {
     const { aplicacoes, excedente } = aplicarAmortizacao(paraDividas, dividas, true)
     for (const a of aplicacoes) dividas = dividas.map((d) => (d.id === a.dividaId ? { ...d, saldo: d.saldo - a.valor } : d))
     dividas = dividas.map((d) => ({ ...d, saldo: d.saldo < 0.005 ? 0 : d.saldo }))
-    poupado += pote - paraDividas + excedente
-    linhas.push({ mes: somaMeses(p.inicio, i), divida: dividas.reduce((t, d) => t + d.saldo, 0), poupado, juros })
+    contas[0].saldo += pote - paraDividas + excedente
+    linhas.push({ mes, divida: dividas.reduce((t, d) => t + d.saldo, 0), poupado: contas.reduce((t, c) => t + c.saldo, 0), juros, jurosGanhos })
   }
   return linhas
 }
