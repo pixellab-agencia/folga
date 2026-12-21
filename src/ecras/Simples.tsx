@@ -8,7 +8,7 @@ import { diasNoMes, eur, hoje, lerValor, maiuscula, nomeMes } from '../lib/forma
 import { sair, useNuvem } from '../lib/nuvem'
 import type { Categoria, TipoEntrada, UsoExtra } from '../lib/tipos'
 import { Botao, CampoEuros, Seccao, useUi } from '../ui/base'
-import { ParaOndeVai } from '../ui/destino'
+import { DividirExtra, ParaOndeVai } from '../ui/destino'
 import { AvisoJuros, ResumoJuros, SeccaoJuros } from '../ui/juros'
 import { AvisoSubsidio, FormLembrete, LigarNotificacoes, PerguntaOrdenado, resumoLembrete } from '../ui/lembretes'
 import { ir } from '../ui/rota'
@@ -112,17 +112,21 @@ export function Recebi({ fechar }: { fechar?: () => void }) {
   const cartao = doc.perfil.modulos.cartaoRefeicao && vivos(doc.fontes).some((f) => f.tipo === 'subsidio_refeicao')
   const opcoes: TipoEntrada[] = [base, ...(cartao ? ['subsidio_refeicao' as const] : []), ...EXTRAS.filter((t) => doc.perfil.extras.includes(t) || t === 'outro' || !doc.perfil.extras.length)]
   const semPergunta = (t: TipoEntrada) => t === base || t === 'subsidio_refeicao'
+  // Com o plano de divisão ligado, um extra segue o plano (como uma comissão); sem ele, pergunta-se o que fazer.
+  const comDivisao = doc.perfil.modulos.divisao
   const acabar = async (uso?: UsoExtra) => {
-    const pago = await registarRecebido(tipo!, v!, uso)
-    ui.avisar(uso === 'guardar' ? 'Guardado à parte' : uso === 'credito' ? 'Crédito amortizado' : 'Dinheiro registado')
+    const { mes, id } = await registarRecebido(tipo!, v!, uso)
+    const dividir = !semPergunta(tipo!) && comDivisao && !uso
+    ui.avisar(uso === 'guardar' ? 'Guardado à parte' : uso === 'credito' ? 'Crédito amortizado' : dividir ? `${NOME_ENTRADA[tipo!]} registado` : 'Dinheiro registado')
     if (fechar) fechar(); else ir('inicio')
-    if (tipo === base) { ui.abrir(`Para onde vai o dinheiro de ${nomeMes(pago, false)}`, (f) => <ParaOndeVai mes={pago} fechar={f} />) }
+    if (tipo === base) ui.abrir(`Para onde vai o dinheiro de ${nomeMes(mes, false)}`, (f) => <ParaOndeVai mes={mes} fechar={f} />)
+    else if (dividir) ui.abrir(`Para onde vão estes ${eur(v!)}`, (f) => <DividirExtra entradaId={id} fechar={f} />)
   }
   const corpo = passo === 'tipo' ? <div className="grid gap-3">{opcoes.map((t) => <Botao key={t} grande tom={t === base ? 'principal' : 'secundario'} className="w-full" onClick={() => { setTipo(t); setPasso('valor') }}><ArrowDownLeft className="size-6" />{NOME_ENTRADA[t]}</Botao>)}</div>
     : passo === 'valor' ? <div className="space-y-5">
       <p className="text-xl font-semibold">{NOME_ENTRADA[tipo!]}</p>
       <CampoEuros rotulo="Quanto recebeste?" valor={valor} mudar={setValor} autoFocus />
-      <Botao grande className="w-full" disabled={!ok} onClick={() => (semPergunta(tipo!) ? void acabar() : setPasso('uso'))}>Continuar</Botao>
+      <Botao grande className="w-full" disabled={!ok} onClick={() => (semPergunta(tipo!) || comDivisao ? void acabar() : setPasso('uso'))}>Continuar</Botao>
       <Botao tom="texto" className="w-full" onClick={() => setPasso('tipo')}>Voltar</Botao>
     </div>
     : <div className="space-y-3">
