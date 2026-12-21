@@ -234,10 +234,13 @@ export function simularDeHoje(doc: Documento, hojeIso: string, aporte: number, p
     poupado: Math.max(0, s.fundo_emergencia) + Math.max(0, s.investimento),
   })
 }
-/** O que sobra num mês normal, depois das contas e das prestações: média dos próximos 12 meses. */
-export function sobraMedia(doc: Documento, hojeIso: string) {
+/**
+ * O que sobra depois das contas e das prestações: no primeiro mês da simulação (o mesmo valor da folga no Início)
+ * e em média nos próximos 12 meses, que contam com subsídios e com dívidas que acabam.
+ */
+export function sobraPrevista(doc: Documento, hojeIso: string) {
   const l = projetarDeHoje(doc, hojeIso, 0, 12, true)
-  return l.length ? soma(l, (x) => Math.max(0, x.folga)) / l.length : 0
+  return { mes: l[0].mes, doMes: resumoMes(doc, l[0].mes).folga, media: soma(l, (x) => Math.max(0, x.folga)) / l.length }
 }
 
 // ---------- Modo simples ----------
